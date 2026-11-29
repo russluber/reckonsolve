@@ -107,10 +107,11 @@ still checked.
 The **Privacy** Actions workflow is a secondary check on pushed and pull-request
 history. It uses pinned actions, read-only repository permissions, no persisted
 checkout credentials and the pinned Python version. Branch pushes are checked
-using the immutable event commit rather than
-assuming a local branch exists in a detached checkout. Tags retain their object
-identity so annotation checks still run. After the first successful
-run, the user should require its `privacy` check for main and restrict direct
+using the immutable event commit rather than assuming a local branch exists in a
+detached checkout. Tags retain their object identity so annotation checks still
+run. Branch/tag deletion pushes publish no new source and finish without a source
+scan; ordinary pushes, pull requests and manual runs retain their checks. After
+the first successful run, the user should require its `privacy` check for main and restrict direct
 push/bypass through the repository rules. Enable available GitHub secret scanning
 and push protection as additional safeguards. CI runs after upload; GitHub secret
 patterns do not establish the absence of journal data or personal paths.

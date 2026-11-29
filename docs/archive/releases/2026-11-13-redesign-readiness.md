@@ -506,3 +506,22 @@ user's repair commit/push; rerunning the original commit would use its old workf
 No real commits, pushes, hook configuration or GitHub settings were changed by
 the agent. Temporary reproduction evidence stays under ignored
 `build/privacy-ci-checkout/`.
+
+## Privacy CI reference-deletion handling — 2026-11-29
+
+The user authorized fixing deletion handling before retiring the merged redesign
+branch. A deletion push incorrectly reached the ordinary history-scan fallback,
+comparing the default branch with the deleted ref's former tip. It could therefore
+report older exposure even though deleting a ref publishes no new source.
+
+The workflow now finishes successfully for push events explicitly marked deleted.
+Ordinary branch/tag pushes, pull requests and manual runs retain their source and
+history checks. Scanner rules, exceptions and the reviewed history boundary are
+unchanged. All **68 privacy tests** pass, including actual Bash-step regressions
+for branch/tag deletion and continued detection of synthetic private ancestors
+on source-bearing events. Both deletion cases fail against the earlier workflow.
+
+This is a local workflow repair; GitHub execution awaits the user's commit/push.
+The agent did not delete a real branch or change real Git history, hooks or settings.
+Temporary evidence stays under ignored `build/privacy-ci-deletion/`. Earlier
+application regression evidence retains its original scope.

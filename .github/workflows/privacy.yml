@@ -31,7 +31,11 @@ jobs:
           PRIVACY_DELETED: ${{ github.event.deleted }}
         shell: bash
         run: |
-          if [[ "$PRIVACY_EVENT" = push && "$PRIVACY_DELETED" != true ]]; then
+          if [[ "$PRIVACY_EVENT" = push && "$PRIVACY_DELETED" = true ]]; then
+            echo "Privacy check: reference deletion publishes no new source."
+            exit 0
+          fi
+          if [[ "$PRIVACY_EVENT" = push ]]; then
             if [[ "$PRIVACY_REF" = refs/tags/* ]]; then
               LOCAL_OID=$(git rev-parse --verify --end-of-options "$PRIVACY_REF")
             else

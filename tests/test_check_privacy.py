@@ -407,7 +407,7 @@ def actions_checkout(repo, tip, tag=None):
     return checkout
 
 
-def run_actions_step(checkout, base, tip, ref):
+def run_actions_step(checkout, base, tip, ref, *, event="push", deleted="false"):
     workflow = (TOOL.parents[1] / ".github/workflows/privacy.yml").read_text(
         encoding="utf-8"
     )
@@ -424,9 +424,9 @@ def run_actions_step(checkout, base, tip, ref):
         "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
         "PRIVACY_BASE": base,
         "PRIVACY_TIP": tip,
-        "PRIVACY_EVENT": "push",
+        "PRIVACY_EVENT": event,
         "PRIVACY_REF": ref,
-        "PRIVACY_DELETED": "false",
+        "PRIVACY_DELETED": deleted,
     }
     return subprocess.run(
         [str(bash), "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
@@ -464,3 +464,39 @@ def test_actions_tag_push_keeps_annotation_privacy_checks(repo):
     assert result.returncode == 1
     assert "<tag-message>" in result.stdout
     assert personal_path() not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("ref", ["refs/heads/synthetic-old", "refs/tags/synthetic-old"])
+def test_actions_reference_deletion_skips_default_branch_history(repo, ref):
+    deleted_tip = commit(repo)
+    commit(repo, credential())
+    write(repo, "tools/check_privacy.py", TOOL.read_bytes())
+    run_git(repo, "add", "tools/check_privacy.py")
+    default_tip = commit(repo, "Wholly synthetic source")
+    checkout = actions_checkout(repo, default_tip)
+
+    # A clean default-branch tip still has a private ancestor in this range.
+    ordinary = run_actions_step(checkout, deleted_tip, default_tip, "refs/heads/main")
+    assert ordinary.returncode == 1
+    assert "provider-credential" in ordinary.stdout
+
+    deletion = run_actions_step(checkout, deleted_tip, default_tip, ref, deleted="true")
+    assert deletion.returncode == 0, deletion.stdout + deletion.stderr
+    assert "reference deletion publishes no new source" in deletion.stdout
+    assert credential() not in ordinary.stdout + deletion.stdout + deletion.stderr
+
+
+@pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch"])
+def test_actions_non_push_events_keep_history_checks(repo, event):
+    base = commit(repo)
+    commit(repo, credential())
+    write(repo, "tools/check_privacy.py", TOOL.read_bytes())
+    run_git(repo, "add", "tools/check_privacy.py")
+    tip = commit(repo, "Wholly synthetic source")
+    checkout = actions_checkout(repo, tip)
+    result = run_actions_step(
+        checkout, base, tip, "refs/heads/main", event=event, deleted="true"
+    )
+    assert result.returncode == 1
+    assert "provider-credential" in result.stdout
+    assert credential() not in result.stdout + result.stderr
