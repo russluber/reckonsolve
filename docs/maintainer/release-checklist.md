@@ -23,6 +23,26 @@ Use this repeatable process for a source release. Completed acceptance and dated
 5. Verify supported upgrades, refusal before mutation, search repair, separate analytics, backup/reopen, and complete CSV/dictionary output. Confirm generated artifacts remain ignored.
 6. Record actual results and their limits, including whether full-suite/private-build results precede final edits. Update current guides/spec/architecture only where behavior changed. Do not reuse old acceptance as evidence for new code.
 
+## Check repository data exposure
+
+Review the complete committed and staged file inventory before publishing. Include
+text contents of JSON, INI and lock files alongside database, backup, export, log,
+environment and build artifacts. Search for credentials and real machine/user
+paths; inspect matches rather than treating a clean extension list as sufficient.
+Synthetic fixture paths, dependency hashes and required license notices remain
+legitimate source material.
+
+Local journal ownership/location/move records, access locks, presentation settings,
+moved-database notices and unfinished transfer files belong outside source tracking.
+The repository ignore rules cover their filenames. Ignore rules do not remove
+already tracked files; the user must remove those from tracking while preserving
+the local copies needed by the app. Inspect the resulting source archive too.
+
+Keep detailed audit output under ignored `build/<task>/` or in private notes.
+Record concise dated findings and their scope in the existing release record.
+Removing a file from a later commit does not erase older commits or release tags;
+history/tag changes need separate authorization and coordinated user-owned steps.
+
 ## Publish the source release
 
 1. The user adds the intended changes, commits, and pushes unless publishing is explicitly delegated.

@@ -21,6 +21,22 @@ dist/
 *.db-*
 *.sqlite-*
 *.sqlite3-*
+
+# Local journal ownership, relocation state and presentation preferences.
+reckonsolve-journal.json
+journal-identity.json
+journal-location.json
+journal-move.json
+journal-access.lock
+presentation.ini
+presentation.ini.*
+*.db.moved.json
+*.sqlite.moved.json
+*.sqlite3.moved.json
+
+# Incomplete transfers and atomic metadata/settings writes.
+*.tmp
+
 backups/
 exports/
 reckonsolve-export-*.zip

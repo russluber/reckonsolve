@@ -7,6 +7,10 @@ owns its technical verification and the November 27 final visual approval. The N
 retain their evaluated source and artifact scope. Earlier pending/Unreleased
 wording describes those dated stages.
 
+The [November 28 committed-file data audit](#committed-file-data-audit--2026-11-28)
+identifies a published runtime JSON marker missed by the earlier file-type review.
+Its removal from tracking and any historical cleanup remain user-owned work.
+
 The subsequent [compact Journal entry refinement](2026-11-13-workspace-refinement-verification.md#compact-journal-entries--2026-11-19)
 changes presentation after that candidate snapshot. Its focused/source/native checks
 and pending human review have separate evidence. The full-suite/package results and
@@ -380,3 +384,44 @@ pushes; the published tag remains at the approved merge commit. Installed tools
 remain separate snapshots and are refreshed through the controlled update
 procedure when the user chooses. Remaining UI refinements may be handled in
 future patches; no patch scope or schedule is selected here.
+
+## Committed-file data audit — 2026-11-28
+
+The user requested a complete current-main data-exposure review after identifying
+the published journal ownership marker. The audit is pinned to
+`828d8b2600567265dbca28aeedc91e4e80de80df`, the publication-documentation commit.
+GitHub's complete tree contains **363 committed files**, totaling **4,842,042
+bytes** and **110,743 text lines**. Every local file inspected matches its public
+blob, allowing only Windows line-ending conversion. The inventory has no omitted
+or unmatched file and no submodule, symlink or binary payload.
+
+**Confirmed finding:** `reckonsolve-journal.json` is local runtime metadata that
+should not be tracked. It exposes a Windows-user temporary bootstrap path and
+journal/move identifiers for a development identity. It contains no prediction
+body or credential. The file is also present in the published v0.9.0 source tree.
+The earlier publication review checked database/build/private-directory names
+but missed this JSON metadata; its source-identity checks remain valid, while the
+data-exposure conclusion requires this correction.
+
+The content review found no credential/private-key signatures, committed journal
+database, backup/export archive, log, environment file, private-notes directory or
+embedded binary/screenshot. Long opaque Python literals resolve to code/widget
+identifiers and synthetic alphabet tests. Other path/IP matches are a synthetic
+Settings fixture, the generic Windows font directory and SVG geometry. Required
+license/attribution records, public dependency URLs/hashes, migrations, documented
+examples and synthetic test/review data remain appropriate source material.
+These are bounded content-review results, not a guarantee against every possible
+secret or an audit of all historical commits, other branches or external copies.
+
+Prepared changes add explicit ignores for journal ownership/identity/location/move
+metadata, the access lock, presentation preferences and their companions,
+moved-database notices and temporary transfer/metadata writes. The reusable
+[release checklist](../../maintainer/release-checklist.md#check-repository-data-exposure)
+now requires complete filename/content review. No runtime file is deleted or
+modified. The one tracked removal remains pending the user's Git action; ignore
+rules alone cannot untrack it. The published tag and earlier history are unchanged.
+
+Detailed inventory, redacted scan findings and the review report remain in ignored
+`build/data-security-audit-20261128/`. This pass changes repository hygiene and
+documentation only; application behavior, data/schema, dependencies, release
+version and private design references are unchanged.
