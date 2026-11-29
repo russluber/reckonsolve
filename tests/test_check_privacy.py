@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -385,3 +386,81 @@ def test_nested_tag_annotation_cannot_hide_private_text(repo):
         ).returncode
         == 1
     )
+
+
+def actions_checkout(repo, tip, tag=None):
+    """Match Actions: remote refs and a detached commit, without a local main."""
+    checkout = repo / "ci-checkout"
+    checkout.mkdir()
+    run_git(checkout, "init")
+    run_git(checkout, "fetch", "--no-tags", str(repo), tip)
+    run_git(checkout, "update-ref", "refs/remotes/origin/main", tip)
+    if tag:
+        run_git(checkout, "fetch", str(repo), f"refs/tags/{tag}:refs/tags/{tag}")
+    run_git(checkout, "checkout", "--detach", tip)
+    assert (
+        run_git(
+            checkout, "rev-parse", "--verify", "refs/heads/main", check=False
+        ).returncode
+        != 0
+    )
+    return checkout
+
+
+def run_actions_step(checkout, base, tip, ref):
+    workflow = (TOOL.parents[1] / ".github/workflows/privacy.yml").read_text(
+        encoding="utf-8"
+    )
+    script = textwrap.dedent(workflow.split("        run: |\n", 1)[1])
+    if os.name == "nt":
+        executable = shutil.which("git")
+        assert executable is not None
+        bash = Path(executable).resolve().parents[1] / "bin/bash.exe"
+    else:
+        bash = shutil.which("bash")
+        assert bash is not None
+    env = {
+        **os.environ,
+        "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"],
+        "PRIVACY_BASE": base,
+        "PRIVACY_TIP": tip,
+        "PRIVACY_EVENT": "push",
+        "PRIVACY_REF": ref,
+        "PRIVACY_DELETED": "false",
+    }
+    return subprocess.run(
+        [str(bash), "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+        cwd=checkout,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("private", [False, True])
+def test_actions_branch_push_uses_immutable_tip_in_detached_checkout(repo, private):
+    base = commit(repo)
+    write(repo, "tools/check_privacy.py", TOOL.read_bytes())
+    run_git(repo, "add", "tools/check_privacy.py")
+    tip = commit(repo, credential() if private else "Wholly synthetic source")
+    checkout = actions_checkout(repo, tip)
+    result = run_actions_step(checkout, base, tip, "refs/heads/main")
+    assert result.returncode == (1 if private else 0), result.stdout + result.stderr
+    assert (
+        "provider-credential" if private else "Privacy check passed"
+    ) in result.stdout
+    assert credential() not in result.stdout + result.stderr
+
+
+def test_actions_tag_push_keeps_annotation_privacy_checks(repo):
+    base = commit(repo)
+    write(repo, "tools/check_privacy.py", TOOL.read_bytes())
+    run_git(repo, "add", "tools/check_privacy.py")
+    tip = commit(repo, "Wholly synthetic source")
+    run_git(repo, "tag", "-a", "synthetic-ci", "-m", personal_path())
+    checkout = actions_checkout(repo, tip, tag="synthetic-ci")
+    result = run_actions_step(checkout, base, tip, "refs/tags/synthetic-ci")
+    assert result.returncode == 1
+    assert "<tag-message>" in result.stdout
+    assert personal_path() not in result.stdout + result.stderr

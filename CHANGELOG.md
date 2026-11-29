@@ -6,6 +6,9 @@ All notable changes to Reckonsolve are documented here.
 
 ### Development
 
+- Resolve branch pushes by their immutable event commit in Privacy CI, supporting
+  detached Actions checkouts while retaining annotated-tag checks.
+
 - Add offline privacy checks for staged files, commit messages/public identities,
   outgoing commit trees and tag annotations, with local hooks and a secondary
   GitHub workflow. Keep synthetic-data provenance review explicit and leave hook

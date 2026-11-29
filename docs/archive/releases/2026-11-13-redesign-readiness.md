@@ -478,3 +478,31 @@ not configured. The equivalent scanner inputs and actual local hooks were tested
 remote activation/required-check confirmation remains a user step after publishing
 the workflow. Application code, dependencies, schema and package version are
 unchanged; no personal-data operation or new UI acceptance round was needed.
+
+## Privacy CI detached-checkout repair — 2026-11-29
+
+The user's push of `ca870fd363d5018066ae5e5341cfdf9fa7d31e4f` reached public
+main successfully. Its first [Privacy run](https://github.com/russluber/reckonsolve/actions/runs/46235811285)
+failed before executing the scanner. Checkout selected the event commit in
+detached HEAD state and fetched `origin/main`; the shell step incorrectly tried
+to resolve a local `refs/heads/main`, producing Needed a single revision.
+
+Branch pushes now resolve the immutable event commit. Tag pushes keep their tag
+object so annotation/identity checks remain intact. No detector, exception,
+history boundary, permission or hook rule is weakened. New tests execute the
+actual workflow Bash body in disposable checkouts with a remote-tracking main
+and no local main branch. The old workflow reproduces the failure; the repaired
+workflow accepts clean source, blocks a synthetic credential and still blocks a
+private annotated-tag message.
+
+All **64 privacy tests** pass. The published commit's complete source/new history
+also passes the local checker against the reviewed cleanup boundary. The complete
+369-file repaired candidate passes the actual workflow Bash step in a disposable
+detached checkout with no local main branch. Ruff,
+formatting, documentation links and diff checks pass. This workflow/test repair
+does not change application code or runtime behavior; the earlier full application
+regression evidence retains its scope. New GitHub success remains pending the
+user's repair commit/push; rerunning the original commit would use its old workflow.
+No real commits, pushes, hook configuration or GitHub settings were changed by
+the agent. Temporary reproduction evidence stays under ignored
+`build/privacy-ci-checkout/`.

@@ -32,7 +32,11 @@ jobs:
         shell: bash
         run: |
           if [[ "$PRIVACY_EVENT" = push && "$PRIVACY_DELETED" != true ]]; then
-            LOCAL_OID=$(git rev-parse --verify --end-of-options "$PRIVACY_REF")
+            if [[ "$PRIVACY_REF" = refs/tags/* ]]; then
+              LOCAL_OID=$(git rev-parse --verify --end-of-options "$PRIVACY_REF")
+            else
+              LOCAL_OID=$(git rev-parse --verify --end-of-options "${PRIVACY_TIP}^{commit}")
+            fi
             printf '%s %s %s %s\n' "$PRIVACY_REF" "$LOCAL_OID" "$PRIVACY_REF" "$PRIVACY_BASE" |
               python tools/check_privacy.py pre-push
           else
