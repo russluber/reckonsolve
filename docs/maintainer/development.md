@@ -33,6 +33,88 @@ Test domain validation and exact analytics independently of Qt. Use temporary SQ
 
 The [search evaluation procedure](search-evaluation.md) supplies a disposable relevance and large-corpus check. Timings are evidence for a particular run, not machine-independent thresholds.
 
+### Privacy workflow
+
+Public source may contain application code, documented product behavior, required
+attribution and wholly synthetic test/review examples. Keep actual forecasts,
+journal excerpts, screenshots of personal records, runtime metadata and real
+machine/user paths out of source and commit/tag messages. Sanitizing a real
+forecast into an example still needs a deliberate privacy decision; prefer writing
+a new synthetic example. Store disposable reports under ignored `build/<task>/`.
+
+After creating each public checkout, prepare its pinned environment and install
+the local hooks yourself:
+
+```powershell
+uv sync --locked
+git config --local core.hooksPath tools/hooks
+git config --local --get core.hooksPath
+```
+
+The last command should report `tools/hooks`. Check an existing custom hooks path
+before replacing it. For the first adoption commit, stage the new hook files and
+record their executable modes with:
+
+```powershell
+git update-index --chmod=+x tools/hooks/pre-commit tools/hooks/commit-msg tools/hooks/pre-push tools/hooks/run-privacy
+```
+
+The hooks run only the existing checkout interpreter; they install no dependencies,
+open no journal and contact no service. A missing interpreter, unreadable object,
+unmerged index or incomplete read blocks the action. Hook installation is local to
+each clone and is not carried by an ordinary clone. Do not install the public
+checker as a policy for the independent private notes repository.
+
+For every checkpoint:
+
+1. The assistant keeps runtime work in isolated temporary/ignored folders, reviews
+   every proposed file's purpose and uses synthetic data. Public findings describe
+   the class of exposure without copying private values.
+2. The user reviews the proposed file list and diff, stages only intended source,
+   and runs `uv run python tools/check_privacy.py staged`. This reads **Git's staged
+   blobs**, not the working copies. It also checks the proposed author/committer.
+3. `pre-commit` repeats that full-index check. `commit-msg` checks the actual message
+   file. Public author names are explicitly reviewed in the tool; emails use the
+   account's GitHub no-reply address. Copy that address from GitHub's email settings
+   when configuring local `user.email`; use the reviewed public alias for `user.name`.
+4. `pre-push` checks every new commit's full tree, message and author identity,
+   plus tag annotations. Adding private material and deleting it in a later commit
+   still fails. Unavailable remote-boundary objects block; fetch/review rather than
+   bypassing the hook. No staging, commit, fetch, push or cleanup is performed by
+   the checker.
+5. Human review confirms that prose, examples and diagrams contain no actual
+   journal data. The scanner cannot infer whether an ordinary sentence describes
+   a personal forecast. A failed check is repaired and rerun, never bypassed with
+   `--no-verify`, a temporary hooks-path change or an inline suppression.
+
+The scanner rejects runtime/private filenames, unknown source roles, unreviewed
+binary payloads, SQLite content, oversized blobs, symlinks/submodules, embedded
+payloads, common credential signatures, absolute Windows/share/profile paths and
+personal emails. Exact-line fingerprints cover the audited synthetic Settings
+path and generic Windows font fallback; editing a value or copying it elsewhere
+requires review. New source roles and
+exceptions must be specific, justified and regression-tested. Legal attribution
+and public dependency hashes are not runtime data.
+
+`tree HEAD` checks a complete committed snapshot. `history TIP --base BASE` checks
+its target snapshot and each commit newly reachable relative to BASE. On a new
+push ref, the hook uses the independently verified published cleanup commit
+`d31cad96536e560d5c9b4a66fa825900d6c52a71` if available, otherwise all reachable
+history. That boundary does not erase the known older v0.9.0 metadata exposure.
+Changing it requires another publication review; every pushed target tree is
+still checked.
+
+The **Privacy** Actions workflow is a secondary check on pushed and pull-request
+history. It uses pinned actions, read-only repository permissions, no persisted
+checkout credentials and the pinned Python version. After its first successful
+run, the user should require its `privacy` check for main and restrict direct
+push/bypass through the repository rules. Enable available GitHub secret scanning
+and push protection as additional safeguards. CI runs after upload; GitHub secret
+patterns do not establish the absence of journal data or personal paths.
+Hook installation and GitHub settings remain user actions, not automatically
+enabled by adding these files. None of these layers guarantees zero disclosure
+against arbitrary prose, deliberate bypass or an already published history.
+
 ### Main window tests
 
 Journal/workspace regressions use injected temporary journals in `test_journal_workspace.py`, `test_journal_controls.py`, `test_journal_retrieval.py` and the 2,000-record `test_journal_response_budget.py`. Recovery/writer exclusion lives in `test_upgrade_protocol.py`. Older browser/Dashboard UI assertions were replaced by these current journeys; historical migration tests still exercise their original schemas.

@@ -1,0 +1,43 @@
+name: Privacy
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out complete source history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Select the pinned Python version
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+      - name: Check source snapshot and new commit history
+        env:
+          PRIVACY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PRIVACY_TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+          PRIVACY_EVENT: ${{ github.event_name }}
+          PRIVACY_REF: ${{ github.ref }}
+          PRIVACY_DELETED: ${{ github.event.deleted }}
+        shell: bash
+        run: |
+          if [[ "$PRIVACY_EVENT" = push && "$PRIVACY_DELETED" != true ]]; then
+            LOCAL_OID=$(git rev-parse --verify --end-of-options "$PRIVACY_REF")
+            printf '%s %s %s %s\n' "$PRIVACY_REF" "$LOCAL_OID" "$PRIVACY_REF" "$PRIVACY_BASE" |
+              python tools/check_privacy.py pre-push
+          else
+            if [[ -z "$PRIVACY_BASE" || "$PRIVACY_BASE" =~ ^0+$ ]]; then
+              PRIVACY_BASE=d31cad96536e560d5c9b4a66fa825900d6c52a71
+            fi
+            python tools/check_privacy.py history "$PRIVACY_TIP" --base "$PRIVACY_BASE"
+          fi

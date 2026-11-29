@@ -14,6 +14,7 @@ Use this repeatable process for a source release. Completed acceptance and dated
    uv run ruff format --check .
    git diff --check
    uv run python tools/check_docs.py
+   uv run python tools/check_privacy.py tree HEAD
    uv run python tools/evaluate_search.py --size 2000
    powershell -ExecutionPolicy Bypass -File .\tools\build_windows.ps1
    ```
@@ -24,6 +25,11 @@ Use this repeatable process for a source release. Completed acceptance and dated
 6. Record actual results and their limits, including whether full-suite/private-build results precede final edits. Update current guides/spec/architecture only where behavior changed. Do not reuse old acceptance as evidence for new code.
 
 ## Check repository data exposure
+
+Follow the [privacy workflow](development.md#privacy-workflow) from the first
+development checkpoint. Verify local hooks are active and the automated check is
+passing for the exact staged/committed artifacts, outgoing history and public
+author identity. Keep the separate human review of synthetic-data provenance.
 
 Review the complete committed and staged file inventory before publishing. Include
 text contents of JSON, INI and lock files alongside database, backup, export, log,

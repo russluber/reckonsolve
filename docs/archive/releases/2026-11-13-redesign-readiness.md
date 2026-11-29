@@ -425,3 +425,56 @@ Detailed inventory, redacted scan findings and the review report remain in ignor
 `build/data-security-audit-20261128/`. This pass changes repository hygiene and
 documentation only; application behavior, data/schema, dependencies, release
 version and private design references are unchanged.
+
+## Preventive privacy workflow — 2026-11-28
+
+After the user reported saving/pushing the audit cleanup, read-only GitHub checks
+verified main at `d31cad96536e560d5c9b4a66fa825900d6c52a71`: 362 committed files,
+no runtime ownership marker and all eleven new ignore rules present. The v0.9.0
+tag remains at its original merge commit. Earlier pending-untracking statements
+describe the pre-push checkpoint; historical removal is still a separate decision.
+
+The user then requested a preventive workflow and explicitly authorized read-only
+Git inspection plus disposable-repository tests. The new standard-library
+`tools/check_privacy.py` reads the full staged index, proposed public identities,
+commit messages, every new outgoing commit tree/message/identity and annotated
+tags. It uses immutable Git objects rather than working-copy text or only the tip
+diff. Unknown file roles, runtime/binary material, credential signatures and
+private paths/emails block; incomplete reads block without exposing raw values.
+Missing-object lazy fetch and interactive Git prompting are disabled.
+
+Local pre-commit, commit-msg and pre-push hooks are prepared alongside a secondary
+Privacy Actions job with pinned action revisions, read-only permissions and no
+persisted checkout credentials. The development guide owns installation and daily
+steps; AGENTS.md requires wholly synthetic provenance and prevents silent bypass
+or broad exceptions. Required public attribution, an exact synthetic layout
+fixture and the generic OS-font fallback remain deliberately reviewed. Automated patterns cannot establish the
+provenance of every ordinary sentence, so a separate human review remains required.
+
+The public checkout's hook configuration, real index/history, GitHub rules and
+personal journals were not changed. Hook installation and executable index modes,
+public/private commits/pushes, required remote checks and available GitHub push
+protection remain user-owned activation steps. CI can only provide a secondary
+check after upload; it cannot replace local prevention. The published historical
+exposure is outside the new-commit boundary and remains explicitly unresolved.
+
+**Verification:** All **1,431 existing regression cases** pass, and the final
+privacy selection passes **61 cases**. The XML/collection manifest accounts for
+**1,492 distinct current cases**: existing cases from completed groups and the
+latest privacy report, replacing earlier privacy results. Coverage includes real
+disposable hook-blocked commits and a local push, staged-versus-working-copy
+differences, force-added runtime files, a clean tip hiding a private ancestor,
+message/tag/identity leaks, missing reads and disabled prompting/lazy fetch.
+
+One larger Qt batch became very slow at style switching and was interrupted;
+that unfinished result is excluded. Settings' eleven cases and the 29 visual-system
+cases pass in separate processes, with the remaining regression groups complete.
+The complete proposed **369-file source snapshot** passes staged and outgoing
+history checks in a disposable repository. Ruff, public/private links and diff
+checks pass. Evidence remains under ignored `build/privacy-workflow/`.
+
+The GitHub job has not been executed by this local pass and repository rules are
+not configured. The equivalent scanner inputs and actual local hooks were tested;
+remote activation/required-check confirmation remains a user step after publishing
+the workflow. Application code, dependencies, schema and package version are
+unchanged; no personal-data operation or new UI acceptance round was needed.

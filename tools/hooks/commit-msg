@@ -1,0 +1,2 @@
+#!/bin/sh
+exec sh tools/hooks/run-privacy message "$1"

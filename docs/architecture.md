@@ -361,6 +361,14 @@ Private Windows onedir builds include local styles/icons and run relocated dispo
 
 ## 11. Verification and evolution
 
+The [privacy workflow](maintainer/development.md#privacy-workflow) is development
+tooling outside the application layers. Its offline standard-library checker
+reads Git index/tree/history objects; local hooks gate staged source, messages,
+public identities and outgoing commits, with secondary CI verification. It never
+opens a journal or changes the real index, history or Git configuration. Hook and
+repository-rule activation remain user actions. Synthetic-data provenance still
+requires human review, separately from automated pattern checks.
+
 Test pure rules/scoring separately from rendering. Disposable database coverage protects immutable history, rollback, concurrency, exact cutoff boundaries, correction replay, whole-number ties, supported upgrades, refusal-before-mutation, search repair, backup/export, and cross-interface restart. Snapshot tests distinguish presentation-only actions from writes. Human Windows review covers palettes, scaling, focus, keyboard, wrapping, and responsive sizes; offscreen tests do not replace it.
 
 [Development and testing](maintainer/development.md) provides commands and disposable review profiles. [Search evaluation](maintainer/search-evaluation.md) records the method. [The release checklist](maintainer/release-checklist.md) provides repeatable gates. Dated evidence belongs in [the archive](archive/README.md).

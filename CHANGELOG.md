@@ -2,6 +2,15 @@
 
 All notable changes to Reckonsolve are documented here.
 
+## Unreleased
+
+### Development
+
+- Add offline privacy checks for staged files, commit messages/public identities,
+  outgoing commit trees and tag annotations, with local hooks and a secondary
+  GitHub workflow. Keep synthetic-data provenance review explicit and leave hook
+  installation, repository settings and all real commits/pushes user-owned.
+
 ## 0.9.0 - 2026-11-27
 
 [Published source release](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0).

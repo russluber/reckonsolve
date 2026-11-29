@@ -1,0 +1,11 @@
+#!/bin/sh
+# No dependency installation or network access during a privacy gate.
+set -eu
+if [ -x .venv/Scripts/python.exe ]; then
+    exec .venv/Scripts/python.exe tools/check_privacy.py "$@"
+elif [ -x .venv/bin/python ]; then
+    exec .venv/bin/python tools/check_privacy.py "$@"
+else
+    echo "Privacy check blocked: run uv sync --locked before committing or pushing." >&2
+    exit 2
+fi
