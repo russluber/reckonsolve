@@ -536,7 +536,7 @@ Use the appropriate focused checks for the affected behavior and the full milest
 
 ## Release and contract history
 
-The active specification describes the published baseline. The [changelog](../CHANGELOG.md) summarizes releases and the [archive index](archive/README.md) points to evaluated snapshots and their limitations. Published v0.8.0 used schema 20 and CSV format 5. The [specification through v0.8](archive/product-spec-through-v0.8.md) contains the M1–M60 plans, including the [Adaptive milestones](archive/product-spec-through-v0.8.md#3513-implementation-milestones) and [One-Shot milestones](archive/product-spec-through-v0.8.md#366-proposed-implementation-milestones).
+The active specification describes the published baseline. The [changelog](../CHANGELOG.md) summarizes releases and the [archive index](archive/README.md) points to evaluated snapshots and their limitations. Published v0.8.0 used schema 20 and CSV format 5. The [specification through v0.8](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md) contains the M1–M60 plans, including the [Adaptive milestones](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md#3513-implementation-milestones) and [One-Shot milestones](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md#366-proposed-implementation-milestones).
 
 <a name="38-journal-centered-redesign-approved-future-requirements"></a>
 
@@ -546,15 +546,15 @@ The [earlier specification snapshot](https://github.com/russluber/reckonsolve/bl
 
 <a name="3810-authorized-first-implementation-slice"></a>
 
-- Journal and reviewed schema-21 upgrade. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3810-authorized-first-implementation-slice) and [walkthrough evidence](archive/releases/2026-11-11-journal-workspace-review.md).
+- Journal and reviewed schema-21 upgrade. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3810-authorized-first-implementation-slice) and [walkthrough evidence](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/releases/2026-11-11-journal-workspace-review.md).
 
 <a name="3811-authorized-second-implementation-slice"></a>
 
-- New Prediction and Detail. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3811-authorized-second-implementation-slice) and [verification](archive/releases/2026-11-11-prediction-detail-verification.md).
+- New Prediction and Detail. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3811-authorized-second-implementation-slice) and [verification](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/releases/2026-11-11-prediction-detail-verification.md).
 
 <a name="3812-authorized-third-implementation-slice"></a>
 
-- Performance and Settings. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3812-authorized-third-implementation-slice) and [verification](archive/releases/2026-11-12-performance-settings-verification.md).
+- Performance and Settings. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3812-authorized-third-implementation-slice) and [verification](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/releases/2026-11-12-performance-settings-verification.md).
 
 <a name="3813-authorized-fourth-implementation-slice-journal-relocation"></a>
 
@@ -562,10 +562,10 @@ The [earlier specification snapshot](https://github.com/russluber/reckonsolve/bl
 
 <a name="3814-authorized-final-integration-pass"></a>
 
-- Final integration and readiness. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3814-authorized-final-integration-pass) and [integration verification](archive/releases/2026-11-13-final-integration-verification.md).
+- Final integration and readiness. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3814-authorized-final-integration-pass) and [integration verification](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/releases/2026-11-13-final-integration-verification.md).
 
 <a name="3815-authorized-post-review-workspace-refinements"></a>
 
-- Post-review workspace refinements. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3815-authorized-post-review-workspace-refinements) and [refinement evidence](archive/releases/2026-11-13-workspace-refinement-verification.md).
+- Post-review workspace refinements. [Original scope](https://github.com/russluber/reckonsolve/blob/5051b2810389c9b7e33a08f48c9eeb7a0c4b70fa/docs/product-spec.md#3815-authorized-post-review-workspace-refinements) and [refinement evidence](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/releases/2026-11-13-workspace-refinement-verification.md).
 
 Completed work and archived proposals grant no authority to restore a retired model, remove personal data or start a new implementation.

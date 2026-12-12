@@ -107,7 +107,7 @@ Before adding or moving documentation, read [the documentation index](docs/READM
 | [docs/decisions/](docs/decisions/README.md) | Consequential technical reasoning and current applicability/supersession notes. |
 | [docs/maintainer/](docs/README.md#maintaining-reckonsolve) | Repeatable development, verification and release procedures, plus current technical references. |
 | `notes/` (optional, Git-ignored) | Personal forecasting practice, private charters, workshops, exploratory decisions, roadmaps, and local review backlogs, maintained in a separate repository. |
-| [docs/archive/](docs/archive/README.md) | Completed plans, earlier contracts, dated validation/acceptance, and historical drafts. |
+| [docs/archive/](docs/archive/README.md) | Concise dated release evidence and links to earlier public snapshots. |
 | [CHANGELOG.md](CHANGELOG.md) | Maintained release summaries used to prepare GitHub release notes. |
 
 AGENTS.md contains working policy and essential safeguards. Link to the spec for detailed product rules and the archive for release history. Keep the authoritative spec/architecture/ADR paths stable. Maintain user-facing guides in docs/guides/ with versionless filenames; versioned design/archive filenames identify their historical origins and do not require renaming for each app release.
@@ -135,11 +135,11 @@ Apply these conventions to all new or edited mathematics in repository Markdown 
 - Keep unpublished charters, exploratory designs, alternatives, open issues, and roadmaps in private notes. Deliberately publish accepted future requirements and authorized implementation criteria in the governing specification, clearly separated from current behavior. On implementation completion, reconcile the current contract and retain appropriate dated acceptance evidence in the public archive. Completed milestones are not a new work queue or implementation permission.
 - Keep architecture focused on the current system. Preserve important earlier reasoning in ADRs or clearly labeled archive records; do not rebuild chronological milestone appendices in active docs.
 - Keep repeatable test and visual review procedures in the development guide. Record dated walkthroughs, artifact identities and acceptance limits with the release evidence. Use a permanent commit link when an archived record depends on an earlier procedure.
-- Archive records must identify their version or stage and explain their historical scope. Retain relevant evidence and limits, including checks that preceded final changes. Avoid creating another full snapshot of active docs for routine edits; Git already retains file history.
+- Keep release evidence tied to its source, artifact and environment. Preserve relevant checks and limits, including tests that preceded final changes. Use pinned public Git revisions for superseded snapshots, completed plans, intermediate logs and obsolete drafts. When retiring a document from the current tree, update incoming links and carry forward any current requirement or unique release evidence.
 - Preserve ADR reasoning. For partial supersession, update the applicability notes in the ADR index; for a fully replaced decision, mark it Superseded and link its successor. Historical compatibility promises never restore retired runtime support.
 - Use CHANGELOG.md as the maintained release summary and prepare published notes from it. Keep reusable release steps in [the release checklist](docs/maintainer/release-checklist.md); put completed checklists and dated results in the archive. Historical note drafts are not parallel maintained release summaries.
 - Keep an unpublished entry Unreleased until publication is verified; use the actual publication date in UTC and remove stale candidate/pending wording from current guides after release. Publication remains separately authorized.
-- Archive files remain public and tracked on GitHub. Keep personal notes out of public tracking; the ignored notes folder may maintain its own private Git history. Generated audit reports and runtime artifacts remain untracked. Rewriting public Git history to remove previously published material requires separate explicit authorization.
+- Keep the archive index and selected release evidence tracked. Earlier public versions remain in Git history and release snapshots. Personal notes, detailed local audit reports and runtime artifacts stay outside public tracking. Rewriting public Git history requires separate explicit authorization.
 
 ### Documentation verification
 
@@ -166,7 +166,7 @@ Before creating any file, choose its established home. Extend an existing file w
 | Published approved future requirements and authorized implementation criteria | `docs/product-spec.md`, with current and future requirements clearly distinguished. |
 | Personal forecasting rulebook, private charters, UX workshop procedures, exploratory decisions, open issues, and roadmap | Optional, Git-ignored `notes/`; follow its `README.md` when available. |
 | Consequential technical decisions | `docs/decisions/`. |
-| Completed release checklists and dated acceptance/validation evidence | `docs/archive/releases/`; other historical documentation belongs in `docs/archive/`. |
+| Concise dated release acceptance and validation | `docs/archive/releases/`, indexed from `docs/archive/README.md`. Pin superseded records to their public Git revision. |
 | Temporary reports, logs, screenshots, scratch scripts, and disposable test data/exports | Ignored `build/<task>/` or a system temporary directory; keep these untracked. |
 | Persistent application data | The identity-scoped per-user application-data locations outside the repository, as defined by the architecture. |
 

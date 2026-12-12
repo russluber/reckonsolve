@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-10
 
-The [Journal checkpoint](../archive/releases/2026-11-11-journal-workspace-review.md) records the accepted walkthrough and separate automated SQLite checks. The [final visual review](../archive/releases/2026-11-13-redesign-readiness.md#final-visual-approval--2026-11-27) covered the integrated v0.9.0 candidate.
+The [Journal checkpoint](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/releases/2026-11-11-journal-workspace-review.md) records the accepted walkthrough and separate automated SQLite checks. The [final visual review](../archive/releases/2026-11-13-redesign-readiness.md#final-visual-approval--2026-11-27) covered the integrated v0.9.0 candidate.
 
 ## Context
 

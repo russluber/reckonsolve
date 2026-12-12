@@ -37,6 +37,6 @@ The [product specification](product-spec.md) describes the published application
 
 ## Development history
 
-[The archive](archive/README.md) preserves completed milestone plans, earlier architecture descriptions, release-note drafts, and dated validation evidence. These are context, not current implementation instructions. They remain public GitHub files; archiving does not make them private or remove Git history.
+[The archive](archive/README.md) collects dated release evidence and links to earlier plans, designs and drafts at pinned public commits. Current requirements live in the specification.
 
 Runtime databases, exports, backups, generated build output, local audit reports, and personal notes belong outside tracked documentation.
