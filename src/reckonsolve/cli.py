@@ -363,8 +363,8 @@ def _build_parser(identity: ApplicationIdentity) -> argparse.ArgumentParser:
         "search",
         help="Search the full forecasting journal with archive filters.",
         description=(
-            "Search current/effective Prediction text through the same local "
-            "explainable query as the Predictions screen."
+            "Search the current text of your predictions using the same "
+            "matching rules as Journal."
         ),
     )
     search_parser.add_argument("text", metavar="QUERY", help="Ordinary search text.")
