@@ -101,12 +101,12 @@ Before adding or moving documentation, read [the documentation index](docs/READM
 | [docs/README.md](docs/README.md) | User and maintainer reading paths; update when adding, moving, or retiring an indexed document. |
 | [User guide](docs/guides/user-guide.md) | Desktop workflows, data locations, recovery, score/chart interpretation, uncertainty, worked examples, and review habits. |
 | [CLI guide](docs/guides/cli-guide.md) | Terminal workflows, command examples, and GUI/CLI boundaries. |
-| [Forecasting guide](docs/guides/forecasting-guide.md) | Admissibility, question formulation, and detailed Adaptive/One-Shot forecasting rules. |
+| [Forecasting guide](docs/guides/forecasting-guide.md) | Question selection, Adaptive Deadlines, and One-Shot forecasting rules. |
 | [Product specification](docs/product-spec.md) | Authoritative scope, invariants, acceptance criteria, unresolved choices, and active authorized plans. |
 | [Architecture](docs/architecture.md) | Current implemented modules, dependency direction, persistence, and transaction boundaries. |
 | [docs/decisions/](docs/decisions/README.md) | Consequential technical reasoning and current applicability/supersession notes. |
 | [docs/maintainer/](docs/README.md#maintaining-reckonsolve) | Public development/release procedures and current technical references. |
-| `notes/` (optional, Git-ignored) | Private charters, workshops, exploratory decisions, roadmaps, and local review backlogs, maintained in a separate repository. |
+| `notes/` (optional, Git-ignored) | Personal forecasting practice, private charters, workshops, exploratory decisions, roadmaps, and local review backlogs, maintained in a separate repository. |
 | [docs/archive/](docs/archive/README.md) | Completed plans, earlier contracts, dated validation/acceptance, and historical drafts. |
 | [CHANGELOG.md](CHANGELOG.md) | Maintained release summaries used to prepare GitHub release notes. |
 
@@ -116,7 +116,7 @@ AGENTS.md contains working policy and essential safeguards. Link to the spec for
 
 - Update the affected guide when user behavior or commands change, the spec when an authorized product decision changes, and architecture when implemented structure changes. A documentation edit must not silently authorize a feature or override the spec.
 - Link to the owning reference instead of copying its full rules or tutorial. Keep user instructions task-oriented and in plain language; keep detailed mathematics/design rationale in their established references.
-- Keep the forecasting Rulebook and One-Shot rules in the forecasting guide, and analytics interpretation in the user guide. Link to their sections rather than recreating standalone Rulebook or Analytics guides.
+- Keep the personal forecasting rulebook in private notes. Its revisions do not change the product contract. Keep question selection, Adaptive Deadline guidance, and One-Shot rules in the public forecasting guide and analytics interpretation in the user guide. Public documentation must stand on its own without linking to private notes.
 - Document the actual interface: use current labels and valid command flags, distinguish Adaptive/One-Shot where their rules differ, and keep stable/development data identities explicit in examples.
 - Separate proposed, implemented, manually accepted, and published status. Never describe a plan as shipped or old test evidence as verification of later edits. Avoid conversational debugging diaries and unverified test counts in current guides.
 - Add a new guide only for a distinct audience or task that existing docs cannot reasonably cover. Do not add a docs framework, generated copies, or additional policy files without a demonstrated need.
@@ -163,7 +163,7 @@ Before creating any file, choose its established home. Extend an existing file w
 | User instructions and explanations | Existing guides in `docs/guides/`. |
 | Reusable development/release checklists and current technical references | The appropriate existing document in `docs/maintainer/`; current scoring references remain in `docs/maintainer/design/`. |
 | Published approved future requirements and authorized implementation criteria | `docs/product-spec.md`, with current and future requirements clearly distinguished. |
-| Private charters, UX workshop procedures, exploratory decisions, open issues, and roadmap | Optional, Git-ignored `notes/`; follow its `README.md` when available. |
+| Personal forecasting rulebook, private charters, UX workshop procedures, exploratory decisions, open issues, and roadmap | Optional, Git-ignored `notes/`; follow its `README.md` when available. |
 | Consequential technical decisions | `docs/decisions/`. |
 | Completed release checklists and dated acceptance/validation evidence | `docs/archive/releases/`; other historical documentation belongs in `docs/archive/`. |
 | Temporary reports, logs, screenshots, scratch scripts, and disposable test data/exports | Ignored `build/<task>/` or a system temporary directory; keep these untracked. |

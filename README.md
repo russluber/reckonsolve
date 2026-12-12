@@ -39,7 +39,7 @@ Immutable forecasts, audited corrections, Journals, and Postmortems preserve the
 
 - [User guide](docs/guides/user-guide.md) - setup, forecasts, answers, corrections, analytics, and recovery.
 - [CLI guide](docs/guides/cli-guide.md) - commands, examples, and interface boundaries.
-- [Forecasting guide](docs/guides/forecasting-guide.md) - admissible questions and detailed Adaptive/One-Shot rules.
+- [Forecasting guide](docs/guides/forecasting-guide.md) - choosing a question, setting an Adaptive Deadline, and making a One-Shot forecast.
 - [Documentation index](docs/README.md) - forecasting rules, maintainer references, and development history.
 - [Changelog](CHANGELOG.md) - release changes and compatibility notes.
 

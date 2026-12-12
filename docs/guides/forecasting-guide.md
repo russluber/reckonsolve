@@ -6,7 +6,6 @@
 - [Check a question before saving](#before-saving).
 - [Choose an Adaptive Deadline](#choose-an-adaptive-deadline).
 - [Record a One-Shot judgment](#one-shot-forecasting-rules).
-- [Read the detailed forecasting rulebook](#forecasting-rulebook).
 - [Interpret scores and calibration](user-guide.md#learn-from-the-results).
 
 Reckonsolve is for calibrated observational judgment. Choose a question that interests you, is meaningfully uncertain, and can be resolved from a clear observation or source.
@@ -25,10 +24,10 @@ Ask yourself:
 
 - Am I mainly observing the outcome, or could my later choices materially steer it?
 - Is there a clear target, source, and measurement convention for checking the answer?
-- If I can influence it, have I fixed a realistic behavioral policy in Resolution Criteria before committing?
+- If I can influence it, have I decided in advance what I will and will not do?
 - For Adaptive, does the Deadline describe a meaningful forecasting window rather than a cutoff chosen for a preferred score?
 
-A policy-conditioned question can be admissible when its intervention policy is objective, realistic, and covers the material channels of influence. A material breach makes the prediction Invalid. Real-world welfare takes precedence over preserving a score.
+A policy-conditioned question can be admissible when its intervention policy is objective, realistic, and covers the ways you could materially affect the outcome. For Adaptive, write the policy in Resolution Criteria before committing. A material breach makes the prediction Invalid. Real-world welfare takes precedence over preserving a score. See [admissible questions and intervention policies](../product-spec.md#352-admissible-questions-and-intervention-policies) for the full product rules.
 
 A One-Shot tree-height estimate or Yes/No probability about a hidden fact qualifies even though the answer exists. Settle the guess before revealing it. Phone notes are external records; entering them later does not make Reckonsolve a witness to the earlier commitment.
 
@@ -36,13 +35,13 @@ Descriptions are optional. It is good practice to choose the source or measureme
 
 ## Choose an Adaptive Deadline
 
-The Forecast Deadline is permanent and marks the last moment a revision or Review may commit. Expected Resolution is separate, editable planning metadata. A shortcut such as 7 days is a convenient date choice, not advice about a suitable horizon.
+The Forecast Deadline is permanent. Save any revision or Review strictly before it. Expected Resolution is a separate planning date you can edit. A shortcut such as 7 days is a convenient date choice, not advice about a suitable horizon.
 
 Avoid picking a deadline solely to match the most likely answer date, adding a distant safety buffer, or shortening the window to improve the score. Choose the meaningful window before learning the answer. Exact effective resolution time governs Adaptive scoring; One-Shot reported times are documentation only.
 
 ## One-Shot forecasting rules
 
-Use this section for a final guess made before checking an answer that already exists. The admission and historical-honesty principles in the detailed rulebook below also apply. Adaptive Deadline, revision, and trajectory rules do not apply to One-Shot. The [product specification](../product-spec.md#36-one-shot-prediction-contract) governs the implemented contract.
+Use this section for a final guess made before checking an answer that already exists. Apply the [same checks before saving](#before-saving) and preserve the guess you actually made. Adaptive Deadline, revision, and trajectory rules do not apply to One-Shot. The [product specification](../product-spec.md#36-one-shot-prediction-contract) governs the implemented contract.
 
 ### What belongs in One-Shot
 
@@ -61,9 +60,8 @@ forecast first and enter the answer afterward.
 
 One-Shot is not a shortcut for a question whose answer does not exist yet and may evolve
 while you learn more. Use the ordinary Adaptive mode for that kind of ongoing
-uncertainty. Questions you can substantially steer remain subject to the Rulebook's
-observational or policy-conditioned admission test; a short wait does not turn a goal
-into an observational forecast.
+uncertainty. If you can steer the result, check whether a realistic policy can
+hold your influence fixed. A short wait does not turn a goal into an observation.
 
 ### Define the answer before looking
 
@@ -136,9 +134,9 @@ remain only in a protected pre-upgrade SQLite recovery copy.
 
 ## Forecasting rulebook
 
-These detailed principles incorporate the former Adaptive Rulebook and retain its rule numbers and worked examples. Admission, intervention-policy, and historical-honesty guidance applies across both modes. Principle 18 and ordinary revision/Review rules apply to Adaptive only. Principle 19's fixed Numeric representation applies to both modes; its updating comparisons apply only to Adaptive. The One-Shot section above defines the existing-answer exception.
+These detailed principles incorporate the former Adaptive Rulebook and retain its rule numbers and worked examples. Admission, intervention-policy, and historical-honesty guidance applies across both modes. Principle 18 and ordinary revision/Review rules apply to Adaptive only. Principle 19's fixed Numeric representation applies to both modes; its updating comparisons apply only to Adaptive. The public [One-Shot forecasting rules](https://github.com/russluber/reckonsolve/blob/main/docs/guides/forecasting-guide.md#one-shot-forecasting-rules) define the existing-answer exception.
 
-A/B/C are mental classifications for choosing a question, separate from the app's Adaptive/One-Shot mode selector. Reckonsolve does not persist these labels or require checklist attestation. Prose remains optional in the form; use it where the question's meaning needs clarification. The [product specification](../product-spec.md) remains authoritative.
+A/B/C are mental classifications for choosing a question, separate from the app's Adaptive/One-Shot mode selector. Reckonsolve does not persist these labels or require checklist attestation. Prose remains optional in the form; use it where the question's meaning needs clarification. The public [product specification](https://github.com/russluber/reckonsolve/blob/main/docs/product-spec.md) governs application behavior.
 
 | Principle | Topic |
 | --- | --- |
@@ -957,7 +955,7 @@ When relevant, specify:
 - What happens if the event does not occur within the question's defined horizon
 - How ambiguous or exceptional cases resolve
 
-For Adaptive, the Forecast Deadline is a separate mandatory field. It defines when forecasting stops and does not define the factual outcome. One-Shot has no Deadline; record its checking method in Background as described above.
+For Adaptive, the Forecast Deadline is a separate mandatory field. It defines when forecasting stops and does not define the factual outcome. One-Shot has no Deadline. Use Background to record [how to check the answer](https://github.com/russluber/reckonsolve/blob/main/docs/guides/forecasting-guide.md#define-the-answer-before-looking).
 
 Do not rely on Future Me remembering what Past Me "obviously meant".
 
@@ -1610,7 +1608,7 @@ If it cannot cleanly fit either category:
 
 ### Principle 18 — Design the Forecasting Window Before Committing
 
-This principle applies to Adaptive only. One-Shot uses the separate existing-answer and documentary-time rules above.
+This principle applies to Adaptive only. For One-Shot, see the public guide on [existing answers](https://github.com/russluber/reckonsolve/blob/main/docs/guides/forecasting-guide.md#what-belongs-in-one-shot) and [optional reported times](https://github.com/russluber/reckonsolve/blob/main/docs/guides/forecasting-guide.md#record-times-without-false-precision).
 
 #### Rule 18.1 — Every scored Adaptive forecast must have a Forecast Deadline
 

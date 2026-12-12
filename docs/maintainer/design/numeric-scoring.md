@@ -2,7 +2,7 @@
 
 This maintained reference explains the five-quantile forecast, exact Weighted Interval Score (WIS), calibration, and the limits of implied-distribution charts. The [product specification](../../product-spec.md#35-adaptive-forecasting-contract) governs Adaptive behavior and its [One-Shot contract](../../product-spec.md#36-one-shot-prediction-contract) governs One-Shot. Storage and transactions are described in [architecture](../../architecture.md).
 
-For practical interpretation and worked scores, read [the user guide](../../guides/user-guide.md#8-numeric-scores-and-updating-what-you-can-compare). Question admissibility and eliciting quantiles belong in [the forecasting guide](../../guides/forecasting-guide.md).
+Use the forecasting guide to [check a question](../../guides/forecasting-guide.md#before-saving). The user guide explains [how to enter the five percentiles](../../guides/user-guide.md#enter-a-forecast) and [how to interpret Numeric scores](../../guides/user-guide.md#8-numeric-scores-and-updating-what-you-can-compare).
 
 | Mode | Distribution scored | Time affects selection? |
 | --- | --- | --- |
@@ -1016,7 +1016,7 @@ Invalid Numeric Predictions contribute no:
 
 Their complete historical record remains preserved.
 
-Material intervention-policy breach continues to use the Rulebook's Invalid semantics.
+A material breach of an intervention policy makes the Prediction Invalid under [Section 35.2 of the product specification](../../product-spec.md#352-admissible-questions-and-intervention-policies).
 
 ## Why Numeric has no trajectory or neutral score
 

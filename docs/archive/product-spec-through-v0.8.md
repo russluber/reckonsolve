@@ -2689,7 +2689,7 @@ workflows; the user-approved 2026-09-20 amendment retires those workflows before
 release, without rewriting or deleting their records. It incorporates the
 following accepted design inputs:
 
-- [Adaptive forecasting rules](../guides/forecasting-guide.md#forecasting-rulebook);
+- [Forecasting Rulebook guidance recorded in Section 35.2](#352-forecasting-rulebook-and-admissible-questions);
 - [Binary Trajectory Scoring Design v0.7](design/binary-trajectory-v0.7.md); and
 - [Numeric Forecasting Design v0.7](design/numeric-forecasting-v0.7.md).
 

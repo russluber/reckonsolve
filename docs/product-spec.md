@@ -660,7 +660,7 @@ workflows; the user-approved 2026-09-20 amendment retires those workflows before
 release, without rewriting or deleting their records. It incorporates the
 following accepted design inputs:
 
-- [Adaptive forecasting rules](guides/forecasting-guide.md#forecasting-rulebook);
+- [Question selection](guides/forecasting-guide.md#before-saving) and [Adaptive Deadline guidance](guides/forecasting-guide.md#choose-an-adaptive-deadline);
 - [Binary scoring](maintainer/design/binary-scoring.md); and
 - [Numeric scoring](maintainer/design/numeric-scoring.md).
 
@@ -684,8 +684,7 @@ Shared requirements above govern behavior not changed by this contract. Section 
 
 v0.7 includes:
 
-- the Forecasting Rulebook as durable, local product guidance for deciding
-  which questions belong in Reckonsolve;
+- durable, local guidance on [which questions belong in Reckonsolve](#352-admissible-questions-and-intervention-policies);
 - durable forecast-model and scoring-contract identities that do not depend
   on application version or optimistic-concurrency metadata;
 - one mandatory, exact, timezone-aware, immutable Forecast Deadline for every
@@ -735,7 +734,7 @@ The following invariants govern the release:
 - All behavior remains offline, local-first, single-user, and shared between
   only the paired stable or development GUI and CLI identities.
 
-### 35.2 Forecasting Rulebook and admissible questions
+### 35.2 Admissible questions and intervention policies
 
 Reckonsolve trains calibrated observational judgment, not compliance with
 goals, promises, habits, or commitments. A forecast may be personal because
@@ -748,7 +747,7 @@ that could materially affect the outcome and consider whether seeing the
 forecast could turn it into a goal or change behavior enough to contaminate
 the result.
 
-The Rulebook recognizes three mental classifications:
+Users can classify questions into three groups.
 
 - **A - Observational**: little meaningful discretionary control remains
   after commitment.
@@ -762,9 +761,10 @@ The Rulebook recognizes three mental classifications:
 This classification is guidance rather than a persisted product field.
 v0.7 adds no A/B/C database column, scoring split, archive filter, or required
 attestation. Desktop New Prediction omits the "Choosing a forecasting commitment"
-expander following the v0.8 closeout review. Admissibility and Deadline-selection
-advice remain in the forecasting guide; optional CLI guidance remains available.
-The [complete Rulebook](guides/forecasting-guide.md#forecasting-rulebook) remains the durable reference within that guide.
+expander following the v0.8 closeout review. The public forecasting guide covers
+[checking a question](guides/forecasting-guide.md#before-saving) and
+[choosing an Adaptive Deadline](guides/forecasting-guide.md#choose-an-adaptive-deadline).
+Optional CLI guidance remains available.
 Creation copy uses sentence case. The 2026-11-24 presentation refinement uses
 **Deadline** with an accent-colored required-field label, accessible required
 description and tooltip, retaining the existing validation.
@@ -799,7 +799,8 @@ intervene when life requires it and invalidate the forecast if that
 intervention breaks the committed policy. Such invalidation protects the
 learning record and is not a forecasting failure.
 
-The Rulebook may evolve prospectively. A later clarification must not
+Personal forecasting guidance may evolve independently of this specification.
+Changes to that guidance do not alter the product contract. A later clarification must not
 retroactively relabel, rescore, or condemn Predictions made under an earlier
 accepted contract.
 
@@ -1253,8 +1254,8 @@ but the minimum committed fields become:
   q95, and exact Forecast Deadline.
 
 Rationale, Background, Resolution Criteria, Expected Resolution, and tags
-remain optional. For policy-conditioned forecasts, the Rulebook advises
-placing the policy in Resolution Criteria; the software does not force prose.
+remain optional. For policy-conditioned forecasts, [Section 35.2](#352-admissible-questions-and-intervention-policies)
+advises placing the policy in Resolution Criteria. The software does not force prose.
 The Prediction, immutable model identities, deadline, optional details and
 tags, and first complete revision commit atomically.
 
@@ -1573,8 +1574,8 @@ application does not require boilerplate for a simple question. A material post-
 change to the target, threshold, unit, measurement method, source of truth, or answer
 convention does not become a transcription correction. Resolve against the original
 meaning when possible; otherwise preserve the record as Invalid and create a new
-Prediction. One-Shot records remain subject to the Rulebook's observational and
-non-intervention principles.
+Prediction. The [observational and non-intervention principles in Section 35.2](#352-admissible-questions-and-intervention-policies)
+also apply to One-Shot.
 
 ### 36.2 Durable model, recorded history, and time
 
@@ -1639,8 +1640,9 @@ checking method; no separate How I will check the answer / Resolution Criteria f
 offered for new One-Shots. It uses the existing Background metadata field and editing
 rules, without duplicating its text into Resolution Criteria. The Question placeholder
 is What did you predict? Background asks for context and how the answer will be checked,
-while Rationale asks what led to the prediction. Advice to choose the source or measurement
-convention before looking belongs in the Rulebook, not in the form placeholder.
+while Rationale asks what led to the prediction. The [forecasting guide](guides/forecasting-guide.md#define-the-answer-before-looking)
+advises choosing the source or measurement convention before looking. The form
+placeholder omits this advice.
 Expected Resolution is not offered in One-Shot creation or editing, including
 the CLI; any value already stored is preserved as historical metadata.
 Both creation modes use the same page background and card placement, with reciprocal

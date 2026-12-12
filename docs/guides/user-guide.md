@@ -62,7 +62,7 @@ intervals include thin-line, thick-line and median-mark legend symbols beside te
 - [Back up and export](#back-up-and-export).
 - [Find your data](#where-data-lives).
 
-For admissible questions, intervention policies, and detailed Adaptive/One-Shot rules, use the [forecasting guide](forecasting-guide.md).
+Use the [forecasting guide](forecasting-guide.md) to check a question, choose an Adaptive Deadline, or make a One-Shot forecast.
 
 ## Install and open the app
 
@@ -136,7 +136,7 @@ or compatibility is uncertain.
 
 In **New Prediction**, the top-right **One-Shot** button opens its tailored form. **Adaptive** switches back. Switching preserves unsaved drafts.
 
-Both modes are for uncertain, objectively resolvable observations. The [forecasting guide](forecasting-guide.md) explains why goals, promises, and controllable results require care.
+Both modes are for uncertain, objectively resolvable observations. If your actions could steer the result, [check the question before saving](forecasting-guide.md#before-saving).
 
 ## Enter a forecast
 
@@ -1090,9 +1090,10 @@ Prediction; original rows and correction snapshots are history, not additional s
 Follow the included README for exact values and later-answer replay. Reported wall
 times do not select or weight observations. Use SQLite backup for application recovery.
 
-For the governing rules, see Sections 35–36 of the [Product specification](../product-spec.md),
-the [Forecasting Rulebook](forecasting-guide.md#forecasting-rulebook), and the
-[One-Shot forecasting rules](forecasting-guide.md#one-shot-forecasting-rules).
+The product specification governs [Adaptive](../product-spec.md#35-adaptive-forecasting-contract)
+and [One-Shot](../product-spec.md#36-one-shot-prediction-contract) scoring. For practical guidance,
+see [choosing an Adaptive Deadline](forecasting-guide.md#choose-an-adaptive-deadline)
+and [One-Shot forecasting rules](forecasting-guide.md#one-shot-forecasting-rules).
 For implementation boundaries, see [Architecture](../architecture.md).
 
 ## Back up and export
