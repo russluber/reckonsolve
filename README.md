@@ -1,10 +1,10 @@
 # Reckonsolve
 
-Reckonsolve is a personal forecasting journal for Windows. Record uncertain judgments, preserve your reasoning, resolve answers, and study calibration. It works offline and stores your data locally.
-
-[v0.9.0](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0) is distributed as source. See the [changelog](CHANGELOG.md#090---2026-11-27) for release changes.
+Reckonsolve is a personal forecasting journal for developing better judgment under uncertainty.
 
 ## Run from source
+
+Reckonsolve runs on Windows and works offline. Get the [v0.9.0 source release](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0) or work from a checkout. See the [v0.9.0 changelog entry](CHANGELOG.md#090---2026-11-27) for release changes.
 
 For daily use, follow [Install and open the app](docs/guides/user-guide.md#install-and-open-the-app) to install the desktop (`reckonsolve`) and CLI (`rsc`). If you already have an installation, use the [update procedure](docs/guides/user-guide.md#adopt-the-redesigned-source) to protect your journal and update both commands together.
 
