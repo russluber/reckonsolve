@@ -1,317 +1,202 @@
 # User guide
 
-Reckonsolve v0.9.0 provides the Journal-centered desktop: Journal, New Prediction, Prediction Detail, comprehensive Performance and Settings with reviewed journal relocation. The [release record](../archive/releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27) identifies technical checks, final integrated visual approval and source publication. An installed snapshot retains its earlier interface until deliberately replaced; use the controlled update procedure below when adopting newer source.
-
-Returning from a Prediction refreshes Journal membership and keeps the prior browsing vicinity. Keyboard focus returns to a current Question nearby, or search if no result remains. A newer action you take while results load keeps focus.
-
-Journal, New Prediction, Prediction Detail, Performance and Settings keep a centered working area when the
-window is wide. Journal and Detail share a reading width; Performance has a slightly
-wider area for paired sections and charts. Journal keeps questions, forecasts and
-controls together. Each fits smaller windows, and Reckonsolve remembers your chosen window
-size and maximized state.
-
-New Prediction keeps its familiar, narrower form centered inside that same working
-surface in both Adaptive and One-Shot modes. Longer forms and expanded optional
-sections retain ordinary scrolling.
-
-Settings pairs preferences and journal location with the administration tools in a
-compact two-column layout. Its ordinary options fit together without scrolling.
-Long result messages, paths or enlarged text can still expand safely when needed.
-
-A subtle square-edged outline contains the working surface. In wider windows, a slightly deeper
-background separates the side margins from the centered content in both themes.
-
-Scrollbars show a thin thumb at rest, expanding on hover, keyboard focus or dragging
-inside the same wider grab area. Content stays in place. Dragging, clicking the track,
-the mouse wheel and ordinary keyboard scrolling remain available.
-
-Detail uses flat reading sections. Thin lines separate Timeline entries, with the
-event name and recorded date/time together. Narrow panes wrap these headings while
-keeping the full text and historical actions available.
-
-Journal Entry headings keep Correct Entry compact beside their date/time, with the
-entry text directly underneath. Numeric Journal entries omit repeated forecast
-summaries; the committed header and forecast revision entries retain the full values.
-Binary keeps its short Forecast at the time percentage below the entry. Stored
-historical anchors and transparent correction history remain intact.
-
-Other read-only sections also use flat edges and rules. Task forecast context is
-unboxed, selectable body text; editable fields and buttons remain visually distinct.
-
-Journal preview rows use rounded mode/status chips and quieter outlined tag chips,
-matching Detail. Tags show their current names and wrap when needed.
-Lifecycle labels use the same Title Case and colors on both screens. Open uses
-blue, Locked and Answer Pending yellow, Resolved green and Invalid orange.
-The outcome row aligns each chip with its neighboring text. Actual values have
-stronger emphasis than their labels and dates; smaller type/tag chips sit below.
-
-The toolbar is separated from the page by a thin rule. Journal's search field has
-a magnifying glass, with another rule separating its controls from results. Detail
-places the Question above rounded mode/status chips and quieter outlined tag chips. Its two panes share
-a vertical separator that follows the current reading/writing proportions. Numeric
-intervals include thin-line, thick-line and median-mark legend symbols beside text.
+Use Reckonsolve's **Journal** to find your predictions and **Performance** to review what they teach you.
 
 ## In this guide
 
-- [Install and open the app](#install-and-open-the-app).
+- [Install and open the app](#install-and-open-the-app) or [update an existing installation](#adopt-the-redesigned-source).
 - [Choose a mode](#choose-a-mode) and [enter a forecast](#enter-a-forecast).
-- [Revisit a prediction](#revisit-a-prediction).
-- [Add an answer](#add-an-answer) and [correct a mistake](#correct-a-mistake).
-- [Find and organize your journal](#find-and-organize-your-journal).
-- [Read scores, calibration, and worked examples](#learn-from-the-results).
-- [Back up and export](#back-up-and-export).
-- [Find your data](#where-data-lives).
+- [Revisit a prediction](#revisit-a-prediction), [add an answer](#add-an-answer), or [correct a mistake](#correct-a-mistake).
+- [Find and organize your journal](#find-and-organize-your-journal) and [set display preferences](#appearance-dates-and-keyboard).
+- [Back up or restore your journal](#back-up-and-export), [find your data](#where-data-lives), or [move your journal](#move-your-journal).
+- [Read scores and calibration with worked examples](#learn-from-the-results).
 
 Use the [forecasting guide](forecasting-guide.md) to check a question, choose an Adaptive Deadline, or make a One-Shot forecast.
 
 ## Install and open the app
 
-Reckonsolve is a Windows desktop app distributed as source. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from your checked-out repository:
+Reckonsolve is a Windows desktop app distributed as source. For a first installation, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from your checked-out repository.
 
 ```powershell
 uv tool install .
 uv tool update-shell
 ```
 
-Reopen the terminal and run `reckonsolve`. `rsc --help` opens help for its matching CLI. After updating the checkout, `uv tool install --force .` refreshes the installed commands; installed tools do not automatically follow source edits.
+Reopen the terminal and run `reckonsolve`. Run `rsc --help` for its matching [CLI](cli-guide.md). If you already have a stable installation, follow [the update procedure](#adopt-the-redesigned-source) before replacing it.
 
-For development, use `uv sync --locked`, then `uv run reckonsolve-dev` or `uv run rscd`. These use a separate development database. [Development and testing](../maintainer/development.md) also describes disposable test profiles.
+For development, run `uv sync --locked` and then `uv run reckonsolve-dev` or `uv run rscd`. These open the separate development journal. [Development and testing](../maintainer/development.md) describes disposable test profiles.
 
-### Adopt the redesigned source
+## Choose a mode
 
-An installed tool is a separate snapshot. The published redesigned source is
-[v0.9.0](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0).
-Identify the source checkpoint being installed and retain its dependency lock
-rather than relying on the version string alone. Updating the tool is a separate
-step from testing the checkout.
+| Mode | When to use it |
+| --- | --- |
+| **Adaptive** | The outcome will become knowable later. Set a permanent Forecast Deadline and revise your forecast as evidence changes before that deadline. |
+| **One-Shot** | The answer already exists and you have yet to check it. Write your final guess before looking. You can enter a guess from a phone note later, with or without the answer. |
 
-1. In the currently compatible app, record the active database path from Settings,
-   including any previously selected location. Keep the fixed identity/bootstrap
-   folder and its location metadata.
-2. Use the currently compatible app's **Back Up Now** to create a verified complete
-   SQLite recovery file outside generated build/test folders. Close all stable and
-   development desktop windows and matching CLI commands before replacing the tool.
-   Retain a compatible earlier build and the backup together. CSV is analytical.
-3. From the approved clean checkout, prepare the same runtime versions used in
-   verification. These commands create only the checkout environment and a dependency
-   constraints file:
+In **New Prediction**, Adaptive Binary opens by default. Select **One-Shot** at the top right to switch, or **Adaptive** to switch back. Each form retains its draft.
+
+Both modes are for uncertain, objectively resolvable observations. If your actions could steer the result, [check the question before saving](forecasting-guide.md#before-saving).
+
+## Enter a forecast
+
+Select **+ New** from Journal, Detail, or Performance and choose a type.
+
+- **Binary** asks for a Yes/No question and a whole-number probability of Yes from 0% to 100%. Presets run from 10 to 90 in ten-point steps. Type a value or use Up/Down and **− / +** to adjust one point at a time.
+- **Numeric** asks for a question about one quantity, its unit, decimal precision, and whether values are continuous-style or whole-number. Enter five percentiles in order: `q05 <= q25 <= q50 <= q75 <= q95`. Ties are allowed. q50 is the median, q25–q75 spans the middle 50%, and q05–q95 spans the middle 90%. Unit, precision, and value constraint are permanent. Reckonsolve stores exact decimals and rejects crossed percentiles or unsupported precision. See the [worked Numeric example](#6-five-quantile-numeric-calibration).
+
+Use optional **Rationale** for why you believe the forecast, **Background** for context, and tags to organize it. Text prompts are placeholders.
+
+Saving an Adaptive or unanswered One-Shot prediction returns to Journal with your previous retrieval settings. Saving an answered One-Shot opens its Detail. Back returns to your starting page. Reckonsolve asks before discarding entered work, including a draft in the other mode.
+
+### Adaptive: choose a Forecast Deadline
+
+Choose **End of today**, **End of tomorrow**, **7 days**, **30 days**, or **Custom…**. The shortcuts use 11:59 PM on the corresponding local calendar date. Check that the selected time fits the question's [forecasting window](forecasting-guide.md#choose-an-adaptive-deadline). The Deadline must still be in the future when you save and is permanent afterward.
+
+The picker uses your local zone's rules for the selected date. If the clock repeats an hour, choose the intended occurrence. A time skipped by the clock change is rejected. Use **Use another UTC offset** to specify an offset explicitly.
+
+Expand **More Details** for optional **Resolution Criteria** and **Expected Resolution**. Criteria say how to determine the answer. Expected Resolution is an editable planning date that can surface **Ready to Resolve**. The scoring and revision window still uses the permanent Forecast Deadline.
+
+### One-Shot: record the final guess and answer
+
+Enter the final values you settled on before checking the answer. Use **Background** to record the source or measurement method you chose. See the [One-Shot forecasting rules](forecasting-guide.md#one-shot-forecasting-rules) for examples.
+
+**Record date and time** is optional. In the time field, type hours, Tab, minutes, Tab, then A or P. Shift+Tab moves back, and Up/Down adjusts the selected part. Reported times may be approximate, missing, or within the same minute. They document your external record. Reckonsolve separately records when you enter the facts, and One-Shot scoring uses the forecast and answer alone.
+
+Select **Include the answer now** to save the final guess and checked answer together. The score appears after saving. Or save the forecast alone and use **Add Answer** when you have checked the result. It appears as **Answer Pending** in the meantime.
+
+## Revisit a prediction
+
+Open a question in **Journal**. Detail shows the forecast, status, and Timeline. **Back to Journal** refreshes the same search or view and returns near where you left off.
+
+| Action | When to use it |
+| --- | --- |
+| **Revise**, then **Commit Revision** | Your Adaptive forecast has changed. Save the new probability or all five percentiles before the Deadline. Every saved revision remains in the Timeline. |
+| **Still at …%** (Binary) or **Keep Forecast** (Numeric) | You reconsidered an Adaptive forecast before the Deadline and kept the same values. A Forecast Review advances **Last considered**. |
+| **Journal** | Add reasoning or evidence while the prediction is nonterminal. A Journal entry leaves forecast and freshness as they were. |
+
+An unanswered Adaptive prediction becomes **Locked** at its Deadline. Journal entries, resolution, and invalidation remain available. For an **Answer Pending** One-Shot, you can add an answer, journal, or edit metadata. Its original forecast stands unless it needs a [transcription correction](#correct-a-mistake).
+
+While composing an Adaptive revision, use **Overview** to consult saved context and return to your draft. **Current Revision** jumps to the last committed forecast in the Timeline. Use the history disclosures to read earlier versions and **Originals & Corrections** on One-Shot Detail to see original and corrected facts. **Complete Recorded Snapshots** shows the complete before and after record. History disclosures are keyboard accessible with Space or Enter.
+
+## Add an answer
+
+For Adaptive, choose **Resolve**. Enter the answer, the effective time it became fixed and ascertainable under your criteria, and any optional factual notes. Use the correct UTC offset if entering an earlier time. Expand **Postmortem (optional)** if you want to reflect now, then review and confirm the terminal decision.
+
+Adaptive scoring uses forecasts strictly before the earlier of the effective resolution time and the Deadline. Later revisions stay in history. An outcome fixed at or before the first forecast is **Not scored**. Use **Forecast used for scoring** in Detail to inspect the eligible forecast. **Latest Committed Distribution** on terminal Numeric records shows the last saved forecast, which may differ.
+
+For One-Shot, use **Add Answer** to enter the checked answer and optionally when you checked it. **Checked Answer** and the scorecard appear after saving. On Numeric One-Shots, open **Score Breakdown** for the median error, interval results, and contributions to WIS.
+
+### Reflect afterward
+
+A terminal decision is one-way. Use **Write Postmortem** or **Edit Postmortem** to reflect afterward. **Needs Postmortem** in Journal shows resolved records with blank reflection and no confirmed **Skip**. Skip dismisses the reminder, and you can still write later. On a skipped One-Shot, use **More → Write Postmortem**. Both modes retain the original Skip and date, and show **Previously Skipped** when you add reflection later. Clearing a reflection or choosing Skip requires confirmation.
+
+## Correct a mistake
+
+| What needs correcting | Where to do it |
+| --- | --- |
+| Adaptive outcome, actual value, or effective time | **More → Correct Resolution**. Explain score-affecting changes. **Show Resolution History** reveals the original and corrections. |
+| Reason on an Invalid prediction | **More → Correct Reason**. **Show Reason History** reveals the original reason and corrections. |
+| One-Shot forecast, answer, or reported time copied incorrectly | **More → Correct Transcription**. Review the complete proposed facts before confirming. The original and all corrections remain available. The effective guess and answer count once. |
+| Journal entry text | **Correct Entry**. The current body appears at the original Timeline position. **Show Edit History** reveals earlier versions. |
+| Question or criteria clarification, Background, or tags | **More → Edit Details**. **Show Definition History** records Question and Resolution Criteria clarifications. |
+
+Use a new prediction if the target, source, threshold, or measurement convention materially changes. If the earlier prediction is still nonterminal and cannot fairly be resolved as defined, choose **Mark Invalid** to preserve its history outside scoring. **Delete** is reserved for untouched Open creation mistakes.
+
+## Find and organize your journal
+
+- **All**, **Unresolved**, and **Needs Postmortem** are shortcuts. Unresolved includes Adaptive Open/Locked and One-Shot Answer Pending. Use **Load more** to continue the current retrieval.
+- Enter text in **Search predictions**, then press Enter or select **Search**. The previous results clear while you edit. All words is the default. A quoted phrase matches within one source. Search narrows the current view and filters. Results explain matches outside the Question. Use **Include superseded history** to find earlier versions and open the exact match in Detail. If a previously current passage changed, Detail opens its original entry and explains the change.
+- **Filters** opens a draft for mode, type, tags, date range, word matching, and history inclusion. For tags, choose **All selected tags** or **Any selected tag**. Choose which date you are filtering and enable the inclusive **From** or **Through** boundaries you need. **Apply** saves the whole draft, **Cancel** discards it, and **Clear filters** clears the draft. Remove individual applied chips or use **Reset View** to restore search, view, filters, and sort together.
+- Blank searches sort by **Recently active** by default. Text searches default to **Relevance**. You can choose another applicable sort. **Last active** reflects substantive saved work. A **Try again** message identifies a temporary read failure. If Journal offers **Repair search**, open Settings and choose **Repair Search Index**.
+- Use **Settings → Manage Tags** to rename, merge, or remove tags. The notebook icon labeled **Journal** goes directly to your current Journal view from Performance or Settings. **Back to …** follows the page you came from. The **Performance** icon in Settings opens the report with its current session filters.
+
+### Appearance, dates, and keyboard
+
+The sun/moon button switches appearance and retains entered work. Settings offers **Follow Windows**, **Light**, and **Dark**.
+
+Under **Dates and Time**, choose **DD-MM-YYYY**, **MM-DD-YYYY**, or **YYYY-MM-DD** (the default) for desktop dates. Reckonsolve uses Windows’ time zone. Exact time entry and confirmations show the needed offset information. The display preference leaves stored facts, CLI output, and CSV formats as recorded.
+
+| Key | Action |
+| --- | --- |
+| Ctrl+N | Open New Prediction where available. |
+| Ctrl+F | Focus the search field in Journal. |
+| Ctrl+, | Open Settings where available. |
+| Ctrl+Enter | Activate the current form's enabled primary button. Validation and confirmation still apply. Enter alone inserts a new line in multiline fields. |
+
+## Back up and export
+
+| If you want to… | Use |
+| --- | --- |
+| Recover the complete journal | **Settings → Back Up Now** or the [CLI `backup` command](cli-guide.md#backup-and-export). A verified SQLite copy preserves both modes, history, corrections, tags, provenance, and database settings. Keep it outside generated build and test folders. Settings remembers **Last successful backup** across restarts. |
+| Analyze the records in another tool | **Settings → Export CSV Bundle** or CLI `export-csv`. The format-6 ZIP includes exact values, original and corrected facts, and a data dictionary. It excludes settings and search-index rows. Use SQLite for recovery. |
+
+### Restore a SQLite backup
+
+1. Record the [active database path](#where-data-lives). Close the matching desktop and CLI and preserve the current database before replacing it.
+2. Restore a verified, compatible SQLite backup to that active path. Keep the bootstrap and location metadata, especially after a move.
+3. Reopen the matching desktop and check your records. If the derived search index needs rebuilding, use **Settings → Repair Search Index**. A supported older backup may require [upgrade review](#adopt-the-redesigned-source).
+
+## Where data lives
+
+| Identity | Desktop / CLI | Original default database |
+| --- | --- | --- |
+| Stable | `reckonsolve` / `rsc` | `%LOCALAPPDATA%\Reckonsolve\reckonsolve.sqlite3` |
+| Development | `reckonsolve-dev` / `rscd` | `%LOCALAPPDATA%\Reckonsolve Dev\reckonsolve.sqlite3` |
+
+**Settings → Database location** shows the active path, which may differ from the default after a move. Your matching GUI and CLI share that active journal. Refresh or reopen the desktop after a CLI change. Stable and development keep separate journals.
+
+Each identity keeps a fixed bootstrap folder with location and move metadata. It also stores `presentation.ini` for window, appearance, and date-format preferences. SQLite backups and CSV exports exclude the host preferences and location metadata.
+
+### Move your journal
+
+1. In **Settings → Database location**, select **Choose folder…**. Choose an unused folder on a local fixed NTFS drive outside any synchronization service. Linked paths, network or removable drives, known cloud folders, and destinations containing conflicting files are refused.
+2. Review the full source and destination paths and the location of the verified recovery copy. Close other matching Reckonsolve windows and CLI commands, then choose **Move and restart**. Cancel leaves the active location alone.
+3. After restart, verify the active path in Settings. The journal, preferences, and window size carry over. The app starts with a fresh Journal view. Backups and exports elsewhere stay in place. The automatic recovery copy is separate from **Last successful backup**.
+
+Keep the fixed bootstrap folder, recovery copies, and old-location notices. Use matching updated GUI and CLI builds after a move. Older builds cannot follow the relocation and the old path is protected from their writes.
+
+If a move is interrupted, open the matching updated desktop. It offers **Keep current location** while the source is unprotected, or **Verify and finish move** after protection. A pending move also blocks the CLI and identifies its move record. If verification fails or the location metadata is missing or inconsistent, preserve the records and all copies. The app stops without selecting a replacement.
+
+<a name="adopt-the-redesigned-source"></a>
+
+## Update an existing installation
+
+Installed commands are a snapshot of the source and its dependencies. Keep the exact checkout and lockfile for the version you are installing. Update and [move the journal](#move-your-journal) separately.
+
+1. In the currently compatible desktop, note the **active database path** from Settings, including any relocated path, and keep the fixed bootstrap folder. Use **Back Up Now** and retain the verified SQLite file with a compatible earlier build. Close Reckonsolve windows and matching CLI commands before replacing the tool.
+2. From the checkout you are installing, prepare its locked environment and runtime constraints.
 
    ```powershell
    uv sync --locked
    uv export --locked --no-dev --no-emit-project --output-file build/adoption/runtime-constraints.txt
    ```
 
-4. Once the update is approved, refresh the complete installed GUI/CLI tool together:
+3. Refresh the installed desktop and CLI together using that checkout's interpreter and constraints.
 
    ```powershell
    uv tool install --force --python .venv/Scripts/python.exe --constraints build/adoption/runtime-constraints.txt .
    ```
 
-   The interpreter comes from the verified checkout environment. Keep generated
-   constraints/artifacts available until the update succeeds. Do not run an older
-   GUI or CLI against the upgraded active journal.
-5. Open the updated desktop first. A supported older journal receives a verified
-   pre-upgrade SQLite copy. If Saved Views exist, review their retirement and recovery
-   location; cancellation retains the old active journal. Unsupported archives are
-   refused before migration or repair. Do not combine adoption with a journal move.
-6. Confirm the same active path, representative existing predictions and history,
-   separate four-contract Performance results, and the matching updated CLI. Make
-   another verified SQLite backup after successful adoption. Keep the pre-upgrade
-   copy and earlier build until their cleanup is explicitly chosen.
+4. Open the updated desktop first. For a supported older journal, it preserves a verified pre-upgrade SQLite copy. If Saved Views are present, review the recovery location and confirm their retirement. Cancel preserves the older active journal. See [journal compatibility](#journal-compatibility) for the archives the current app can open.
+5. Verify the same active path, representative records and histories, the four separate Performance sections, and the matching CLI. Make a fresh verified SQLite backup. Keep the earlier build and pre-upgrade copy available for recovery.
 
-For a return to the earlier build, preserve a complete current backup first, close
-all matching processes and restore the **pre-upgrade** recovery copy at the same
-recorded active path before opening the compatible earlier build. Reinstalling old
-code does not downgrade schema 21. That older copy cannot contain later work; retain
-the current backup and do not merge or rewrite its history. After any relocation,
-follow [location recovery](#move-your-journal) rather than deleting bootstrap files,
-old-path protection or location notices. Stop and preserve the files if authority
-or compatibility is uncertain.
+**To return to the earlier version**, make and preserve a complete current backup first. Close matching processes and restore the verified pre-upgrade copy at the recorded active path before opening the compatible earlier build. The pre-upgrade copy ends at the time it was made. Keep the newer backup for work saved after the upgrade. Reinstalling an older build alone cannot downgrade the journal. After a relocation, follow [move recovery](#move-your-journal) if the active path is uncertain.
 
-## Choose a mode
+### Journal compatibility
 
-**Adaptive** is the default. Use it for an uncertain outcome that will become knowable later. Set a permanent Forecast Deadline, then revise your forecast as evidence changes before that deadline.
-
-**One-Shot** is for an answer that exists but you have not checked. Estimate a tree's height before measuring it, or give a probability that it exceeds 10 metres before checking. You can write the final guess in a phone note and enter it into Reckonsolve later, together with the answer.
-
-In **New Prediction**, the top-right **One-Shot** button opens its tailored form. **Adaptive** switches back. Switching preserves unsaved drafts.
-
-Both modes are for uncertain, objectively resolvable observations. If your actions could steer the result, [check the question before saving](forecasting-guide.md#before-saving).
-
-## Enter a forecast
-
-Choose **Binary** or **Numeric**:
-
-- **Binary:** write a Yes/No question and your probability of Yes, from 0% to 100% in whole percentages.
-- **Numeric:** write a question about one quantity; choose its unit, decimal precision, and continuous-style or whole-number constraint; then enter five percentiles.
-
-Both Adaptive and One-Shot Binary creation offer preset buttons from **10** through **90** in ten-point steps. Clicking one fills the probability input; you can adjust it before saving. Type a value, use Up/Down, or click the quiet **− / +** controls to change it one percentage point at a time.
-
-| Value | Meaning |
-| --- | --- |
-| q05 | Your 5th percentile. |
-| q25 | Your 25th percentile. |
-| q50 | Your median, or 50th percentile. |
-| q75 | Your 75th percentile. |
-| q95 | Your 95th percentile. |
-
-Values must follow `q05 <= q25 <= q50 <= q75 <= q95`; ties are allowed. The middle pair describes a 50% interval; the outside pair describes a 90% interval. For continuous-style quantities, roughly 5% of your uncertainty falls below q05 and 5% above q95. Whole-number forecasts can have genuine ties; the [analytics section of the user guide](#learn-from-the-results) explains their interpretation.
-
-Unit, precision, and value constraint are permanent. Quantities are stored as exact decimals. Extra precision and crossed percentiles are rejected rather than silently rounded or reordered.
-
-**Rationale** records why you believe the forecast. **Background** supplies context. Tags organize your archive. These are optional; placeholder prompts are never saved as your text.
-
-### Adaptive: choose a Forecast Deadline
-
-The **Deadline** label uses the blue accent. It remains required; hover for that
-reminder, and choose a future date/time before saving.
-
-Choose **End of today**, **End of tomorrow**, **7 days**, **30 days**, or **Custom…**. Shortcuts choose 11:59 PM on the corresponding local calendar date. Inspect the selected date/time before saving; shortcuts are conveniences, not recommended horizons.
-
-The deadline must be in the future when Save commits and becomes permanent afterward. The picker uses the local time zone's rules for the selected date, asks which occurrence you mean during a repeated daylight-saving hour, and rejects nonexistent times. **Use another UTC offset** permits an explicit override.
-
-Expand the **More Details** chevron to optionally add Resolution Criteria and Expected Resolution. Criteria describe how the answer will be established. Expected Resolution is an editable planning date that can surface **Ready to Resolve**; it never changes the deadline or score.
-
-### One-Shot: record the final guess and answer
-
-Enter only the final probability or five percentiles settled on before checking. Earlier private drafts do not need to be entered.
-
-Background, Rationale, and Tags are visible in the main form. Background can describe context and how you checked the answer. Choose the source or measurement convention before looking when possible.
-
-**Record date and time** is optional. It supplies a calendar date picker and segmented time field: type hours, Tab, minutes, Tab, then A or P. Shift+Tab moves backward; Up/Down adjusts the selected section. Dates start at today when enabled. Reported times may be approximate, missing, or equal to the same minute. They document the external record and do not affect scoring. Reckonsolve separately retains when you entered the record into the app.
-
-Select **Include the answer now** to enter the Yes/No answer or measured value in the same form. Save records forecast and answer atomically. Scores appear only after Save. Without an answer, Detail shows **Answer Pending** and offers **Add Answer** later.
-
-One-Shot has no Forecast Deadline, Expected Resolution, ordinary forecast updates, or Forecast Reviews. It is not a deadline bypass for ongoing future-event forecasts.
-
-## Revisit a prediction
-
-Open a Question from **Journal**. Detail shows the forecast, lifecycle, metadata and causal Timeline. **Back to Journal** refreshes the preserved retrieval and returns near the area you were browsing. A changed or removed result is not temporarily forced into that view.
-
-**+ New** is available from Journal, Detail and Performance. Creation hides Performance and Settings. Back returns to its origin; entered work offers Keep editing or explicit discard across both retained modes. Ordinary Adaptive and unanswered One-Shot saves clear the creation task and return to Journal with a quiet confirmation. An answered One-Shot opens its Detail. Performance returns to its own origin even after a Settings detour.
-
-An Open Adaptive prediction offers:
-
-- **Revise:** append a changed probability or complete five-quantile forecast as an immutable revision.
-- **Still at … / Keep Forecast:** record a Forecast Review that retains the forecast without inventing a revision. It advances Last considered.
-- **Journal:** add reasoning or evidence without changing forecast or refreshing Needs Attention.
-
-At the Forecast Deadline, an unanswered Adaptive prediction becomes **Locked**. Revisions and Reviews stop; Journal, Resolve, and Mark Invalid remain available. A waiting One-Shot permits Journal entries and metadata work, but no revision or Review.
-
-Adaptive Detail keeps the committed forecast above independently scrolling TIMELINE and OVERVIEW panes. Open/Locked reading gives more room to Timeline; Resolved/Invalid reading gives both panes equal width. Revise and Journal writing open on the right with more writing space. **Overview / Revision · unsaved** lets you consult saved context without losing the draft; the tab identifies Overview without a repeated heading beneath it. **Commit Revision** saves a complete changed forecast; failed saves retain entered values. **Current Revision**, beside the Timeline heading, jumps to its marked saved event. It remains reachable with the Newest first / Oldest first control while history scrolls. Expand longer Journal text and earlier body versions when needed. Long criteria have a wider read-only view.
-
-Leaving entered Detail work offers Keep editing or explicit discard. Changing appearance retains it. Edit Details and restricted terminal actions are under **More**. One-Shot shares the two-pane style: results, inline later reflection and visible Journal Entries are on the left; context and disclosed original facts/corrections are on the right. Answer Pending leads with the saved forecast. Answered reading gives Checked Answer its own line, followed by a prominent full-width Brier or WIS scorecard. Thin rules separate Postmortem, Journal Entries and the other reading blocks; Overview starts with any saved Resolution Criteria, followed by available Background/Rationale and other context. Compact chevrons expand recorded history, times/facts and originals/corrections. Reported dates and app-recorded dates are grouped separately. Corrections show what changed first; expand Complete Recorded Snapshots for every Before/After fact. Resolved and Invalid reading uses equal-width panes. One-Shot has no Adaptive updating controls.
-
-In One-Shot Numeric Results, **Score Breakdown** groups the contributions to WIS, median error and separate 50%/90% interval diagnostics. Weighted contributions are separate from raw interval scores; the main WIS stays above the disclosure. Existing exact values and units are retained.
-
-While a One-Shot answer is pending, Results starts with Journal Entries. Adding
-the answer makes the Checked Answer and scorecard appear above them.
-
-Adaptive Overview also uses compact chevrons for **More Information**, **Probability History** on Invalid Binary records and **Latest Committed Distribution** on terminal Numeric records. Click or focus the control and press Space to reveal its existing content. Fresh ordinary visits use the established collapsed defaults; directly visible charts on nonterminal records stay visible.
-
-These chart sections separate reading guidance from history/scoring context. Numeric shows the exact latest forecast and clearly warns when a different revision was used for scoring. More Information separates optional facts and prose. The framed **Numeric Scorecard** groups median accuracy and interval coverage; expand **WIS Breakdown** for the chart, initial/final comparison and exact supporting diagnostics.
-
-The framed **Binary Scorecard** shows Initial/Final Brier and the Final Eligible Forecast. **Show Timing & Updating Details** expands the existing diagnostics inside it. Corrected Journal entries use **Show Edit History**; Adaptive terminal corrections use **Show Resolution History** and **Show Reason History**; Question/criteria changes use **Show Definition History** in either mode/type. Each underlined control reveals its records in place and changes to **Hide…**, with a count beside the history. Focus a link and press Space or Enter to activate it. Expanded text fits its content after resizing, retaining paragraph breaks and selectable originals. Earlier versions retain their original dates and exact search navigation; unscored results remain explicit.
-
-Gold **Checked Answer** text in One-Shot Results gives the exact outcome or value. The Numeric header shows its position with a gold diamond and legend. An answer outside the interval expands the display range while the blue forecast bands stop at their saved percentiles. Transcription corrections display the effective facts, with originals available in history. Pending records show the forecast. Invalid uses the same orange status in Journal and Detail.
-
-On Adaptive Numeric records, **Unit** and **Decimal Places** stay visible directly below Resolution Criteria in Overview or Archival Context. These fixed definition facts are selectable; they are not repeated inside More Information. That disclosure holds remaining optional context and definition history, with an explicit message when nothing additional is recorded.
-
-## Add an answer
-
-Adaptive **Resolve** prepares the outcome, when it became fixed and ascertainable under your criteria, and optional factual notes on the right. Expand the **Postmortem (optional)** chevron to write reflection. A separate final confirmation reviews the terminal decision. That effective time differs from when you enter the answer. Use recording time only if the answer became knowable now; otherwise enter the defensible earlier time with its correct UTC offset.
-
-Adaptive scoring uses effective time. Forecasts at or after the scoring cutoff stay in history but do not count. An outcome already fixed at or before the first Adaptive forecast is explicitly unscored.
-
-Resolved Adaptive Detail leads with the effective outcome or actual value and its existing Trajectory Brier or WIS. **Forecast used for scoring**, below the score and beside effective/recorded times, opens the eligible forecast context; an earlier scored forecast is distinct from the latest committed revision. An unscored result shows its explanation. Invalid Detail leads with the recorded reason and **Not scored**; **Last forecast · Not scored** occupies the same position and retains access to the saved forecast. A corrected reason keeps the original decision date and labels the later correction separately.
-
-Overview holds factual Resolution notes, saved Postmortem and supporting score details. **Write/Edit Postmortem** and eligible **Skip** sit beside **More**; **Correct Resolution** and **Correct Reason** are inside More. Terminal Timeline events use their actual recording times, with complete before/after versions in history. Numeric **Latest committed distribution** starts collapsed on terminal records; it depicts the latest saved forecast, which can differ from the forecast used for scoring.
-
-One-Shot **Add Answer** records the checked answer and optionally when you checked it. The answer can predate the guess physically; you must have guessed before looking. Documentary times do not create an Adaptive scoring window.
-
-Resolution is a one-way terminal decision. **Write Postmortem** adds reflection later: on the right for Adaptive, inline below One-Shot results. A nonblank reflection-only addition/edit saves directly. Clearing it, **Skip**, and mixed factual corrections retain confirmation. **Needs Postmortem** surfaces resolved entries without reflection; Skip dismisses the queue item while permitting reflection later.
-
-On One-Shot Detail, confirming Skip shows **Postmortem Skipped** with its date, without a prominent Write button. To change your mind later, choose **More → Write Postmortem**. The original Skip remains in history; later reflection appears normally with **Edit Postmortem**, and the entry stays out of Needs Postmortem.
-
-Both modes retain the original Skip date and show **Previously Skipped** while a later Postmortem is present.
-
-## Correct a mistake
-
-Adaptive belief changes use **Revise** before the deadline. Saved revisions are never overwritten. Terminal corrections can repair an outcome or effective time while preserving the original; score-affecting changes require an explanation.
-
-One-Shot **More → Correct Transcription** repairs a copied probability, percentile, answer, or reported time. Edit and review the complete proposed facts inside one dialog before confirming. The original and each correction remain inspectable. Scoring uses the latest effective facts once. This repairs the record of your earlier guess; it does not add a new guess after seeing the answer.
-
-Journal corrections show the latest body at the original Timeline position. Open **Edit history** for earlier versions. Question and Resolution Criteria clarifications retain Definition history; Background and tags are ordinary editable metadata. A material change to the target, source, threshold, or measurement convention requires preserving the original as Invalid and creating a new prediction.
-
-**Mark Invalid** preserves a question that cannot fairly be resolved and excludes it from scoring. **Delete** is limited to untouched Open creation mistakes; meaningful or terminal history cannot be deleted through the normal interface.
-
-## Find and organize your journal
-
-Journal is home. **All**, **Unresolved** and **Needs Postmortem** are quiet views without counters. Unresolved includes Open/Locked Adaptive and One-Shot Answer Pending. Needs Postmortem includes Resolved records with blank effective reflection and no explicit Skip.
-
-Read each Journal row from the question to the forecast values. A scoring or
-correction label appears beside the values when it affects their interpretation.
-The outcome, lifecycle and dates are grouped together, with mode, type and tags
-below. **Unscored · No eligible forecast** identifies a resolved Adaptive outcome
-with no forecast before the cutoff. **Last forecast · Not scored** identifies the
-historical forecast on an Invalid row.
-
-In Performance and Settings, the notebook icon in the right-hand toolbar has the tooltip **Journal**. It opens your current Journal view directly, retaining its search and filters. **Back to …** separately returns to the recorded source page, even when that destination is also Journal.
-
-Settings also offers the **Performance** chart icon. It opens the report with its current session filters, expanded detail and useful reading position. Back from Performance continues to the underlying Journal or Prediction; a Settings detour preserves that original return destination.
-
-Enter ordinary words in **Search predictions**, then press **Enter** or **Search**. Editing text removes the prior listing/count until you submit, so old rows cannot be mistaken for the new query. Clearing text retrieves the blank-search view. All words is the default; quoted phrases match within one source. Search narrows the selected view and filters. Results explain non-Question matches; extra passages are behind a disclosure. **Include superseded history** permits clearly labeled earlier versions and opens their exact source in Detail. A formerly current Journal passage that changes is opened at its original entry with current text and a changed-text explanation, without false match emphasis.
-
-**Filters** edits one draft: mode/type, searchable existing tags with All/Any matching, optional inclusive From/Through dates, word matching and history inclusion. Each date boundary has its own checkbox. Unchecked boundaries are ignored; incomplete or reversed enabled dates apply nothing. Apply commits the complete draft; Cancel changes nothing. Clear filters clears only that draft. Applied constraints appear as removable chips. **Reset View** restores the complete Journal default, including text, view, constraints and sort.
-
-Automatic sort is **Recently active** for blank text and **Relevance** for search. An applicable manual sort persists until changed/reset; clearing text discards manual Relevance. Last active reflects substantive committed work, not reading, automatic locking, ordinary repairs or Skip. Numeric rows keep five exact percentile/value groups close together with consistent gaps and the unit once; the headings are 5th, 25th, 50th, 75th and 95th. Unusually long values reflow in order with their labels. Binary percentages and Numeric values use the same forecast text size, below the Question's emphasis. Resolved Adaptive rows identify the scoring-eligible forecast and excluded later revisions; Invalid and unscored cases remain explicit. Load more continues the same retrieval.
-
-The full matching-Prediction count accompanies text/advanced results; ordinary browsing, a quick view alone or a manual sort alone has no count. A return or background check of the same retrieval keeps readable rows while checking current data, retaining unchanged rows and focus. A new retrieval still hides the previous listing until its own results arrive. Failure clears retained results and has a different message from successful zero results. Try again is offered for an identified temporary read failure; Repair search opens Settings only for an identified rebuildable projection problem.
-
-**Manage Tags** is in Settings and confirms rename, merge and removal. Saved Views are retired. Upgrading an older supported journal preserves a verified complete recovery copy and requires confirmation where configurations exist; forecasting history remains intact. CLI opening directs review-dependent upgrades to the desktop.
-
-Use the quiet sun/moon control to select the opposite appearance without leaving the page or clearing work. Settings offers **Follow Windows / Light / Dark** for the same remembered preference. Only Ctrl+N, Journal-only Ctrl+F and eligible Ctrl+, remain as app navigation shortcuts; native modal dialogs keep control of their own keys.
-
-While typing in a Prediction form, press **Ctrl+Enter** to activate its current
-primary button, such as **Save Journal Entry**, **Commit Revision** or **Create Prediction**.
-This also works with keypad Enter, single-line fields and date/numeric text input.
-Required checks, review and confirmation steps still apply. Ordinary Enter starts
-a new line in multiline text; Escape keeps its existing cancellation behavior.
-The shortcut is listed in Settings and in the primary button's help.
-
-**Settings → Dates and Time** selects **DD-MM-YYYY**, **MM-DD-YYYY** or **YYYY-MM-DD** (initially YYYY-MM-DD) for desktop date readouts and pickers. This preference survives restart and moving the journal. Reckonsolve follows Windows’ time zone; Settings shows its name and current offset. Ordinary timestamps omit the repeated offset, while exact time entry and consequential confirmations retain offset/daylight-saving cues. Documentary One-Shot times retain any supplied offset. The setting changes presentation only: saved instants, date-only facts, typed prose, filenames, CLI output and CSV formats stay as recorded.
+The current app supports v0.7 forecasting history and documented upgrade paths through schema 21. A single retired Binary-final or interval-v1 Numeric record blocks the entire archive before migration or repair. Missing, unknown, or mismatched forecasting identities and incompatible database schemas also block opening. Keep the original database or backup for a compatible earlier version.
 
 ## Learn from the results
 
-This section explains Adaptive and One-Shot Performance in plain language. Its numbered subsections below refer to this analytics chapter. You do not need
-to memorize formulas. Start with the routine below; use the later sections when
-a particular label or chart is confusing.
+Open **Performance** from Journal or Detail. Choose the section that matches your forecasts and check its sample size before reading the scores. Start with [a five-minute review](#1-a-useful-five-minute-review) and [what the numbers can tell you](#start-here-which-numbers-can-change-what-i-do).
 
-**New to Numeric forecasts?** Read Sections 6 → 7 → 8 in order. They build from
-entering your five numbers, through interpreting outcomes, to judging revisions.
-For Binary basics, start with Section 4. For One-Shot exercises, start with Section 11;
-timing and updating guidance elsewhere applies to Adaptive predictions.
+- [Binary calibration](#4-binary-calibration-read-the-table-first) and [Trajectory Brier](#5-trajectory-binary-what-the-compact-summary-means).
+- [Numeric calibration and ties](#6-five-quantile-numeric-calibration), [95% Wilson ranges](#7-what-95-wilson-means), and [WIS and revisions](#8-numeric-scores-and-updating-what-you-can-compare).
+- [Individual scorecards](#what-can-i-see-for-one-prediction) and [One-Shot Performance](#11-one-shot-analytics).
 
-Performance always shows all four sections: Adaptive Binary/Numeric, then One-Shot Binary/Numeric. Pairs stack when space is limited. It is the same report from Journal or Detail and does not inherit their filters. Binary sections lead with score and calibration; Numeric sections lead with 90% interval, Median and 50% interval balances, separately for continuous-style and whole-number quantities. Expand calibration tables, percentile detail or updating diagnostics when needed.
+Performance opens the same report from either page and has its own filters. **Tag** applies to the whole report, and each Numeric section has an exact **Unit** selector. Expand calibration tables, percentile detail, or updating diagnostics as needed. During an app session, the report refreshes results while remembering your selections, expanded details, and reading position. **Reset View** restores All tags, All units, collapsed detail, and the top of the report.
 
-The compact **Tag / Reset View** strip stays visible while you scroll. Tag applies to every section and lists the current shared tag library, including tags with no eligible results. Each Numeric section has its own exact **Unit** selector. These controls change scope, not forecasting history or score rules.
-
-During this app session, Performance retains tag, both units, expanded detail and reading position across visits while refreshing committed results. A fresh app session starts with All tags, All units, collapsed details and the top of the report. **Reset View** restores those same defaults without deleting results or changing history.
-
-An existing tag with zero eligible observations remains selected. A verified deleted tag returns to All tags with an explanation; a confirmed merge follows its known target, including that target's earlier members once each. A failed read proves neither deletion nor unit disappearance. An unavailable selected unit stays selected with a section error until you explicitly change it. Empty results, an unavailable section with Try again, and a whole-report load failure have distinct messages; failures do not show old values as current results.
-
-Quick navigation: [Binary calibration](#4-binary-calibration-read-the-table-first),
-[Trajectory Binary numbers](#5-trajectory-binary-what-the-compact-summary-means),
-[Numeric calibration and ties](#6-five-quantile-numeric-calibration),
-[uncertainty bars](#7-what-95-wilson-means),
-[WIS and updates](#8-numeric-scores-and-updating-what-you-can-compare),
-[older databases](#9-older-databases-and-retired-models),
-[individual scorecards](#what-can-i-see-for-one-prediction),
-[One-Shot Performance](#11-one-shot-analytics).
-
-**The purpose is to improve your next forecast, not to make every chart look perfect.**
-One surprising outcome is not evidence that your method is broken. Look for
-repeated patterns, inspect the underlying questions, and change one habit at a time.
+If a tag has zero eligible observations, it stays selected. A confirmed merge follows the new tag, and a verified deletion returns to All tags with an explanation. An unavailable selected unit remains selected until you change it. Distinguish an empty result from a section or report that failed to load.
 
 ### Start here: Which numbers can change what I do?
 
@@ -384,16 +269,16 @@ The Adaptive pair covers future-event forecasts with a fixed Deadline. The One-S
 
 | Section | Which predictions? | Main feedback |
 |---|---|---|
-| Trajectory Binary forecasts | Adaptive Yes/No predictions | Time-weighted Brier, plus separate final-probability calibration |
-| Five-quantile Numeric | Adaptive quantity predictions | Five-percentile calibration, interval outcomes, and update direction |
-| Binary One-Shot | Answered One-Shot Yes/No exercises | Ordinary mean Brier and probability calibration |
-| Numeric One-Shot | Answered One-Shot quantity exercises | Five-percentile calibration and interval outcomes, with separate continuous/whole-number groups |
+| Adaptive Binary | Adaptive Yes/No predictions | Time-weighted Brier, plus separate final-probability calibration |
+| Adaptive Numeric | Adaptive quantity predictions | Five-percentile calibration, interval outcomes, and update direction |
+| One-Shot Binary | Answered One-Shot Yes/No exercises | Ordinary mean Brier and probability calibration |
+| One-Shot Numeric | Answered One-Shot quantity exercises | Five-percentile calibration and interval outcomes, with separate continuous/whole-number groups |
 
-These four contracts cover Binary and Numeric in Adaptive and One-Shot modes. An archive containing older models is refused as a whole, never converted or partly displayed (Section 9). Continuous-style and whole-number Numeric predictions have separate calibration displays.
+Continuous-style and whole-number Numeric predictions have separate calibration displays.
 
 **Filters:** Tag scopes the whole report; each Numeric Unit selector affects only its own section. Unit matches the exact saved label, without conversion: `days` and `hours` remain different. Each section uses its own eligible model and measurement group, so counts need not match. Performance has no date-range control; Journal dates filter browsing separately.
 
-**What does not count:** Open, Locked, and Invalid predictions do not score.
+**What does not count:** Only eligible resolved predictions contribute.
 For Adaptive, an outcome already fixed at or before the initial forecast is
 explicitly unscored. One-Shot instead records a guess made before checking an existing answer; reported times do not select its observations. An empty section or “Not available” is not a score of zero.
 One prediction contributes once, not once per revision, Review, or Journal entry.
@@ -964,54 +849,24 @@ Neither a good WIS nor a high better-pair percentage tells you to revise more of
 
 #### What can I see for one prediction?
 
-In **Journal**, open a **Resolved** Adaptive prediction and look in **Overview**
-for its scorecard. Performance summarizes groups of predictions. A single
-scorecard cannot tell you whether your stated probabilities are reliable over
-repeated forecasts.
+Open a **Resolved** Adaptive prediction from Journal and look in **Overview**. Use its scorecard to understand that prediction. Use **Performance** to check calibration across comparable forecasts.
 
-| Model | Already displayed in Prediction Detail |
-|---|---|
-| Trajectory Binary | Detail shows the effective Yes/No outcome and Trajectory Brier. The **Binary Scorecard** shows Initial Brier, Final Brier and the Final Eligible Forecast. Select **Show Timing & Updating Details** to compare the hold-initial and actual trajectories, see Updating Gain, and inspect Forecast and Neutral Weight. |
-| Five-quantile Numeric | Effective actual value and scored five-percentile revision; expand **WIS Breakdown** for the interval/outcome graphic, Initial/Final/Delta WIS, median error and contribution, and each interval's exact range, outcome location, width, outside distance, interval score, and weighted contribution |
+| Scorecard | What to inspect |
+| --- | --- |
+| **Binary Scorecard** | Initial Brier, Final Brier, and the Final Eligible Forecast. Open **Show Timing & Updating Details** to compare the actual trajectory with holding the initial forecast and to see Updating Gain, Forecast Weight, and Neutral Weight. |
+| **Numeric Scorecard** | Actual value and final scored revision. Open **WIS Breakdown** for the interval diagram, Initial/Final/Delta WIS, median error and contribution, and each interval's range, outcome location, width, outside distance, interval score, and weighted contribution. |
 
-Binary **Forecast Weight** is that prediction's Active Forecast Fraction. It is
-**not an average**. Its complement appears as Neutral Weight. The aggregate card
-averages these per-prediction weights; the individual card does not.
+Binary **Forecast Weight** is the Active Forecast Fraction for this prediction. **Neutral Weight** is the remainder. Performance averages each of those weights across eligible predictions.
 
-The Numeric graphic uses one shared quantity scale for both scored intervals.
-The thicker band distinguishes the inner 50% interval from the outer 90% interval;
-thickness is not an extra probability or score. Each row labels its own endpoints
-and median in matching text; tied values share a label and crowded labels stagger.
-The vertical tick marks the median; the gold diamond marks the effective actual,
-with its value labeled below on each row, including when it falls outside the
-outer interval. A clear, separated actual shows only its number; crowded labels
-add “actual” for clarity. If the actual equals an endpoint or median, their shared label
-names both roles. Read exact endpoints and
-values in the selectable text below. This shows the **final scored revision**,
-not an excluded later forecast, and is not a calibration chart or a probability
-density. Collapsed intervals remain visible as endpoint ticks. Hover metric
-captions or values for their short definitions.
+In the Numeric diagram, the thicker band marks the middle 50% interval and the thin band marks the 90% interval. They share a quantity scale. The vertical tick marks the median, and the gold diamond marks the actual value. Tied or collapsed values share a position. Select the text below the diagram for exact values, including outcomes outside the forecast range. The diagram shows the final scored revision. **Latest Committed Distribution** shows the last saved revision, which can be different.
 
-Both Adaptive scorecards identify excluded later revisions and corrected scoring
-facts when applicable. If the outcome was fixed at or before the initial forecast,
-they say **Not scored** with a reason instead of inventing a score. Open, Locked,
-and Invalid predictions have no resolved-outcome scorecard. Older models are not loaded or converted into these scorecards.
+Both scorecards identify later excluded revisions and corrected scoring facts where applicable. If the outcome was fixed at or before the first forecast, Detail shows **Not scored** with a reason.
 
-**How to use the individual numbers:** For Binary, compare the actual trajectory
-with holding the initial forecast and then read the revisions that changed it.
-For Numeric, a positive signed median miss means actual was above your median;
-the interval locations show which side missed. Use the WIS contributions to see
-whether width or missed outcomes account for the loss, then inspect the reasoning.
-An endpoint miss in one resolved question is a case to learn from, not proof that
-all future intervals should change.
+For Binary, read the revisions that explain the difference between the actual trajectory and holding the initial forecast. For Numeric, a positive signed median miss means the actual was above the median. Check the interval locations for which side missed and use the WIS contributions to see how width and missed outcomes affected the score. Review the saved reasoning before deciding what to try on a future forecast.
 
 ### 9. Older databases and retired models
 
-The pre-v0.7 Binary and single-interval Numeric models are retired. They no longer have editors, scorecards, or Performance sections in this source version.
-
-An archive containing any retired prediction is refused before it is changed—even if it also contains supported v0.7 predictions. The app does not convert forecasts, invent missing quantiles or exact times, erase history, or display only the supported subset. Keep the original database or backup and use a compatible earlier version to inspect it. A backup is not a conversion mechanism.
-
-An archive containing only supported v0.7 predictions retains its existing revisions, times, corrections, and scores. Retiring old models does not change the mathematical meaning of either current model.
+See [journal compatibility](#journal-compatibility) for supported history and which archives the app refuses.
 
 ### 10. A short diagnostic checklist
 
@@ -1094,36 +949,3 @@ and [One-Shot](../product-spec.md#36-one-shot-prediction-contract) scoring. For 
 see [choosing an Adaptive Deadline](forecasting-guide.md#choose-an-adaptive-deadline)
 and [One-Shot forecasting rules](forecasting-guide.md#one-shot-forecasting-rules).
 For implementation boundaries, see [Architecture](../architecture.md).
-
-## Back up and export
-
-Settings groups appearance, Dates and Time, selectable database-location facts and local tools in one page. Each tool keeps its latest result beside it during that visit. Running another tool does not erase an earlier result; errors and destination paths remain selectable. Changing date order reformats a dated receipt without running its tool again. Leaving Settings clears these visit-local messages. The separate Last successful backup fact survives visits and app restarts. Choose folder and Move and restart are described under [Where data lives](#where-data-lives).
-
-Use **Settings → Back Up Now** or the matching CLI for a verified SQLite backup. It preserves the complete current journal, corrections, tags, provenance and database settings. The separately verified pre-upgrade copy retains retired Saved View configurations. Keep recovery backups outside generated development/build directories.
-
-**Export CSV Bundle** creates a format-6 ZIP with relational history and a data dictionary. It includes both modes, exact Numeric values, originals and complete corrections, including One-Shot source_action. Settings and search-index rows are excluded. CSV is for analysis, not restoration.
-
-For recovery, close the app and matching CLI, preserve the current database, and restore a verified compatible SQLite backup to the active database path shown in Settings. After relocation, keep the fixed identity/location metadata; do not assume the original default path is still active. Reopen and check the archive; use Settings search repair if the derived index needs rebuilding. Do not restore CSV files as a database or replace stable data with test data.
-
-## Where data lives
-
-| Identity | Desktop / CLI | Bootstrap and original default database |
-| --- | --- | --- |
-| Stable | `reckonsolve` / `rsc` | `%LOCALAPPDATA%\Reckonsolve\reckonsolve.sqlite3` |
-| Development | `reckonsolve-dev` / `rscd` | `%LOCALAPPDATA%\Reckonsolve Dev\reckonsolve.sqlite3` |
-
-Each identity keeps its own fixed settings/bootstrap folder. `presentation.ini` stores window, appearance and date-format preferences outside canonical history and is excluded from backups/exports. Location/identity/move metadata is separate from that preference file, so clearing presentation preferences does not lose the journal location. GUI and CLI share the matching active journal directly; refresh/reopen after a CLI change. They do not sync across identities.
-
-### Move your journal
-
-In **Settings → Database location → Choose folder…**, select an unused folder on an unsynchronized local fixed NTFS drive. The review shows the complete current/new paths and where a verified complete recovery copy will be retained. Cancel changes no location. Close other matching Reckonsolve windows and CLI commands, then choose **Move and restart**.
-
-Reckonsolve verifies the complete copy and restarts at a fresh Journal. Predictions, immutable history, tags, scores and database settings remain; appearance/window size are retained. Search, report filters/disclosures and drafts start fresh. Existing backups/exports elsewhere stay in place. The automatic move recovery copy is separate from the Last successful backup fact.
-
-Keep the fixed bootstrap folder, recovery copies and old-location notices. Older builds do not follow the new location and cannot keep writing at the protected old path; use matching updated GUI/CLI builds. A move is not an open/switch-journal feature. Existing journals, earlier notices and reserved files are refused as destinations; select another unused folder. Linked, network/removable and unsupported drives or known cloud folders are refused. Avoid other synchronization services even when their folders are not detected automatically.
-
-If interrupted, the updated desktop offers **Keep current location** while the source remains unprotected, or **Verify and finish move** after protection. Verification failure stops without selecting a copy. In the latter case, the old location may retain a read-only original alongside its notice. Do not remove protection, delete location records or create an empty replacement. Preserve all files if recovery stops; the message identifies the record/copies needed for recovery. CLI opening refuses a pending recovery and identifies its move record. Reopen the matching updated desktop to review recovery.
-
-SQLite backups still preserve the complete journal, not host appearance/location configuration. Restoring a supported older backup at the active path follows the existing upgrade/review policy; an empty or unrelated existing file is refused. If bootstrap location information is lost or inconsistent, preserve it and the verified copies for recovery rather than initializing another journal.
-
-Any pre-v0.7 Binary-final or interval-v1 Numeric record prevents an archive from opening in the current application, including v0.9.0. Mixed archives and missing, unknown, or mismatched identities are also refused before mutation. Nothing is converted or deleted; preserve the original for a compatible earlier version.

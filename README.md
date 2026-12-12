@@ -1,59 +1,50 @@
 # Reckonsolve
 
-The Journal-centered desktop redesign is available in [v0.9.0](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0). See the [changelog](CHANGELOG.md#090---2026-11-27) for release changes and use the [controlled update procedure](docs/guides/user-guide.md#adopt-the-redesigned-source) when updating an existing installation.
+Reckonsolve is a personal forecasting journal for Windows. Record uncertain judgments, preserve your reasoning, resolve answers, and study calibration. It works offline and stores your data locally.
 
-A personal forecasting journal for Windows. Record uncertain judgments, preserve your reasoning, resolve answers, and study calibration. Reckonsolve works offline and stores your data locally.
+[v0.9.0](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0) is distributed as source. See the [changelog](CHANGELOG.md#090---2026-11-27) for release changes.
 
 ## Run from source
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from the repository root:
+For daily use, follow [Install and open the app](docs/guides/user-guide.md#install-and-open-the-app) to install the desktop (`reckonsolve`) and CLI (`rsc`). If you already have an installation, use the [update procedure](docs/guides/user-guide.md#adopt-the-redesigned-source) to protect your journal and update both commands together.
+
+For development, install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root.
 
 ```powershell
 uv sync --locked
 uv run reckonsolve-dev
 ```
 
-This opens the isolated development database. For everyday use, install the checkout as a local tool:
-
-```powershell
-uv tool install .
-uv tool update-shell
-```
-
-Reopen your terminal, then use `reckonsolve` for the desktop or `rsc` for the CLI. After updating your checkout, refresh installed commands with `uv tool install --force .`.
-
-Reckonsolve uses Python 3.13, PySide6, and SQLite. [v0.9.0](https://github.com/russluber/reckonsolve/releases/tag/v0.9.0) is a source release; no installer or public executable is distributed.
+This opens the separate development journal. Reckonsolve uses Python 3.13, PySide6, and SQLite.
 
 ## Two ways to forecast
 
-| Mode | Use it for | How it works |
+| Mode | When to use it | How it works |
 | --- | --- | --- |
-| **Adaptive** | An uncertain outcome that will become knowable later | Set a permanent Forecast Deadline; revise or review before it passes. |
-| **One-Shot** | An answer that exists but you have not checked | Record your final guess and add the answer now or later. A phone note can be transcribed afterward. |
+| **Adaptive** | An uncertain outcome will become knowable later. | Set a permanent Forecast Deadline. Revise or review before it passes. |
+| **One-Shot** | An answer already exists and you have yet to check it. | Write your final guess before looking. Enter it with the answer or add the answer later. |
 
-Both support Binary Yes/No probabilities and Numeric q05/q25/q50/q75/q95 forecasts. Adaptive is the default in **New Prediction**; the top-right **One-Shot** button switches modes.
-
-Immutable forecasts, audited corrections, Journals, and Postmortems preserve the learning record. The Journal home, search, filters and tags help you find it again. Analytics keeps modes separate; Numeric WIS is an individual score, never a pooled personal skill score.
+Both modes support Binary Yes/No probabilities and Numeric five-percentile forecasts. Adaptive opens by default in **New Prediction**. Select **One-Shot** at the top right to switch. The Journal keeps your forecasts, corrected facts, and reflections. Performance shows scores and calibration separately by mode and type.
 
 ## Documentation
 
-- [User guide](docs/guides/user-guide.md) - setup, forecasts, answers, corrections, analytics, and recovery.
-- [CLI guide](docs/guides/cli-guide.md) - commands, examples, and interface boundaries.
-- [Forecasting guide](docs/guides/forecasting-guide.md) - choosing a question, setting an Adaptive Deadline, and making a One-Shot forecast.
-- [Documentation index](docs/README.md) - forecasting rules, maintainer references, and development history.
-- [Changelog](CHANGELOG.md) - release changes and compatibility notes.
+- [User guide](docs/guides/user-guide.md) for desktop tasks, recovery, and worked scoring examples.
+- [CLI guide](docs/guides/cli-guide.md) for terminal commands and examples.
+- [Forecasting guide](docs/guides/forecasting-guide.md) for choosing a question, setting an Adaptive Deadline, and making a One-Shot forecast.
+- [Documentation index](docs/README.md) for maintainer references and development history.
+- [Changelog](CHANGELOG.md) for release changes and compatibility notes.
 
 ## Data and compatibility
 
-The stable desktop and `rsc` share one active journal, originally `%LOCALAPPDATA%\Reckonsolve\reckonsolve.sqlite3`. Development desktop and `rscd` use a separate identity, originally under `%LOCALAPPDATA%\Reckonsolve Dev`. After a reviewed relocation, matching GUI/CLI builds follow that identity's recorded active location; the bootstrap folders stay fixed. Switching commands never copies data between identities.
+Stable and development have [separate journal locations](docs/guides/user-guide.md#where-data-lives). The desktop and CLI for the same identity share its active journal, including after a reviewed move.
 
-Use verified **SQLite backups** for recovery. CSV format 6 is analytical history with a data dictionary; it cannot restore the application. Window, appearance and date-format preferences live separately in `presentation.ini` and are excluded from SQLite backups.
+Use a verified SQLite backup for recovery. Format-6 CSV exports are for analysis. [Back up or restore your journal](docs/guides/user-guide.md#back-up-and-export).
 
-Supported v0.7 forecasting history upgrades through schema 21. Before upgrading an older journal, the app preserves a verified complete recovery copy. Existing Saved View configurations require confirmation before retirement; the original configurations remain in that recovery copy. Any pre-v0.7 Binary or interval-v1 Numeric prediction causes the whole archive to be refused before migration or repair. Missing, unknown, or mismatched identities are also refused. Nothing is converted, deleted, or partially loaded; preserve unsupported originals for a compatible earlier version.
+The current app supports v0.7 forecasting history. A supported upgrade preserves a verified pre-upgrade recovery copy, with a review step if Saved Views are present. A retired Binary-final or interval-v1 Numeric record blocks the entire archive before any migration or repair. See [journal compatibility](docs/guides/user-guide.md#journal-compatibility).
 
 ## Development
 
-See [development and testing](docs/maintainer/development.md) for quality checks, disposable visual profiles, and private builds. [The specification](docs/product-spec.md) governs scope; [AGENTS.md](AGENTS.md) contains repository working instructions.
+See [development and testing](docs/maintainer/development.md) for quality checks, disposable visual profiles, and private builds. [The specification](docs/product-spec.md) governs scope. [AGENTS.md](AGENTS.md) contains repository working instructions.
 
 ## License
 

@@ -4,6 +4,11 @@ All notable changes to Reckonsolve are documented here.
 
 ## Unreleased
 
+### Documentation
+
+- Make setup, forecast entry, recovery, and CLI workflows easier to find while retaining the worked scoring and calibration examples.
+- Consolidate the current specification and maintainer references. Preserve dated release evidence and link to earlier records at pinned public commits.
+
 ### Development
 
 - Resolve branch pushes by their immutable event commit in Privacy CI, supporting

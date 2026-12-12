@@ -8,7 +8,7 @@
 - [Record a One-Shot judgment](#one-shot-forecasting-rules).
 - [Interpret scores and calibration](user-guide.md#learn-from-the-results).
 
-Reckonsolve is for calibrated observational judgment. Choose a question that interests you, is meaningfully uncertain, and can be resolved from a clear observation or source.
+Reckonsolve is for calibrated observational judgment. Choose a question with real uncertainty and a clear observation or source for checking the answer.
 
 ## Choose the right contract
 
@@ -16,28 +16,29 @@ Reckonsolve is for calibrated observational judgment. Choose a question that int
 | --- | --- |
 | The outcome will become fixed and knowable later; you may update beliefs along the way. | Adaptive |
 | The answer already exists, but you have not looked; you settle one final guess before checking. | One-Shot |
-| The result mainly measures whether you follow through on a goal or can be steered to match your forecast. | Reconsider the question; it is not an ordinary observational forecast. |
+| Your choices could materially steer the result. | Check whether a fixed intervention policy would make the question admissible. |
 
 ## Before saving
 
-Ask yourself:
+Check these questions before committing the forecast.
 
 - Am I mainly observing the outcome, or could my later choices materially steer it?
 - Is there a clear target, source, and measurement convention for checking the answer?
-- If I can influence it, have I decided in advance what I will and will not do?
-- For Adaptive, does the Deadline describe a meaningful forecasting window rather than a cutoff chosen for a preferred score?
+- If I can influence it, have I set a clear policy that covers my choices?
+- For Adaptive, does the Deadline cover a meaningful forecasting window?
 
 A policy-conditioned question can be admissible when its intervention policy is objective, realistic, and covers the ways you could materially affect the outcome. For Adaptive, write the policy in Resolution Criteria before committing. A material breach makes the prediction Invalid. Real-world welfare takes precedence over preserving a score. See [admissible questions and intervention policies](../product-spec.md#352-admissible-questions-and-intervention-policies) for the full product rules.
-
-A One-Shot tree-height estimate or Yes/No probability about a hidden fact qualifies even though the answer exists. Settle the guess before revealing it. Phone notes are external records; entering them later does not make Reckonsolve a witness to the earlier commitment.
 
 Descriptions are optional. It is good practice to choose the source or measurement convention before looking and record it in Background for a One-Shot or Resolution Criteria for Adaptive.
 
 ## Choose an Adaptive Deadline
 
-The Forecast Deadline is permanent. Save any revision or Review strictly before it. Expected Resolution is a separate planning date you can edit. A shortcut such as 7 days is a convenient date choice, not advice about a suitable horizon.
+The Forecast Deadline is permanent. Save any revision or Review strictly before it. Expected Resolution is a separate planning date you can edit. Choose the horizon first, then use a shortcut if it fits. See [how to set the Deadline](user-guide.md#adaptive-choose-a-forecast-deadline).
 
-Avoid picking a deadline solely to match the most likely answer date, adding a distant safety buffer, or shortening the window to improve the score. Choose the meaningful window before learning the answer. Exact effective resolution time governs Adaptive scoring; One-Shot reported times are documentation only.
+Choose the window before learning the answer. Think about how long a forecast will remain
+useful if the outcome stays uncertain. A likely answer date, a distant safety buffer, or
+a preferred score can pull your choice away from that window. Adaptive scoring uses the
+earlier of the Deadline and the time the outcome became fixed and knowable under your criteria.
 
 ## One-Shot forecasting rules
 
@@ -68,17 +69,10 @@ hold your influence fixed. A short wait does not turn a goal into an observation
 Consider which tree, person, object, record, or result you mean and how you will check
 it. For a measured quantity, consider the unit, measurement method, endpoints, and
 rounding that could change the answer. For Yes/No, make the threshold and source clear.
-The One-Shot screen offers **Background** for context and how you will check the answer,
-and **Rationale** records the clues, assumptions, or comparisons that led to your forecast.
-
-Good practice: choose the source or measurement convention before looking. Use Background
-when ambiguity matters; simple questions need no required prose.
+Choose the source and measurement convention before looking. Use optional **Background** to record them when ambiguity matters, and **Rationale** to record the clues, assumptions, or comparisons that led to your forecast.
 
 The height of a tree can exist before you forecast it. For One-Shot, the reveal is when
-you check the previously unknown answer by your chosen method. It is not the instant the
-tree acquired its height. If the original question is unresolvable under what you meant,
-preserve it as Invalid and start a new question rather than choosing a more favorable
-meaning after seeing the result.
+you check the previously unknown answer by your chosen method. If a pending exercise turns out to be unresolvable as defined, mark it **Invalid** and start a new question with a clear convention.
 
 ### Record times without false precision
 
@@ -104,13 +98,12 @@ Individual scores appear after Save; the creation screen does not show a live sc
 while you copy values beside an already-known answer.
 
 If you copied a probability, quantile, measured answer, or reported time incorrectly,
-use **Correct transcription**. Reckonsolve shows the corrected value and recomputes the
-score while retaining your original app entry and every correction. Use that action to
-match what you actually wrote or observed. It is not a way to make a new forecast after
-seeing the answer. Optional reasoning, Journal notes, and a later Postmortem can help
-explain what you learned without changing the one committed forecast.
+use [**More → Correct Transcription**](user-guide.md#correct-a-mistake). Use it to match
+what you wrote or observed. Reckonsolve scores the corrected facts and retains the
+original entry and every correction. Optional reasoning, Journal notes, and a later
+Postmortem can explain what you learned.
 
-Open **Performance** and scroll past the Adaptive sections to **One-Shot**.
+Open **Performance** and look for **One-Shot Binary** and **One-Shot Numeric**.
 Binary shows mean Brier and probability calibration. Numeric shows percentile
 and interval calibration. Each answered Prediction counts once using its current
 corrected facts. **Answer Pending** and **Invalid** records do not count.
@@ -124,11 +117,5 @@ for examples, filters, uncertainty, and whole-number ties.
 
 ### Keep a recoverable copy
 
-Use **Settings → Back Up Now** or the CLI `backup` command for a complete SQLite
-recovery file. CSV format 6, available through Settings or `export-csv`, is for analysis.
-It includes original and effective One-Shot facts, reported and app-recorded times, and
-every transcription correction with a data dictionary. A copied external note is still
-an external note; export does not turn its reported time into proof of commitment.
-CSV cannot restore the application or its settings. Retired Saved View configurations
-remain only in a protected pre-upgrade SQLite recovery copy.
+Use a [verified SQLite backup](user-guide.md#back-up-and-export) to recover One-Shot forecasts, checked answers, and correction history with the rest of your journal. For analysis, the CSV bundle includes separate original and effective records, reported and app-recorded times, and transcription snapshots.
 

@@ -2,7 +2,7 @@
 
 ## Using Reckonsolve
 
-Start with the [user guide](guides/user-guide.md) for choosing a mode, entering forecasts, adding answers, correcting mistakes, interpreting results, and backing up your journal.
+Use the [user guide](guides/user-guide.md) for setup and desktop tasks. Go directly to [backup and restoration](guides/user-guide.md#back-up-and-export) or [updating an existing installation](guides/user-guide.md#adopt-the-redesigned-source) if you already have a journal.
 
 | Guide | Purpose |
 | --- | --- |
@@ -11,7 +11,7 @@ Start with the [user guide](guides/user-guide.md) for choosing a mode, entering 
 | [Forecasting guide](guides/forecasting-guide.md) | Choosing a question, setting an Adaptive Deadline, and making a One-Shot forecast. |
 | [Changelog](../CHANGELOG.md) | Release changes and compatibility. |
 
-Start with the [checks before saving](guides/forecasting-guide.md#before-saving). For an answer that already exists, see the [One-Shot rules](guides/forecasting-guide.md#one-shot-forecasting-rules). The user guide's [analytics section](guides/user-guide.md#learn-from-the-results) explains scores and calibration.
+Before saving a forecast, [check the question](guides/forecasting-guide.md#before-saving). After adding answers, use the [worked examples in the user guide](guides/user-guide.md#learn-from-the-results) to interpret scores and calibration.
 
 ## Maintaining Reckonsolve
 
