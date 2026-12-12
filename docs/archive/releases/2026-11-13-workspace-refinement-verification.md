@@ -133,7 +133,7 @@ remain applicable.
 ## Focused human recheck
 
 Run `uv run python tools/run_visual_review.py integrated` and use the
-[post-review three-part checklist](../../maintainer/development.md#post-review-refinement-recheck):
+[post-review three-part checklist](https://github.com/russluber/reckonsolve/blob/246b8ea63d6d7604b75c62d879ab76c4a98fc726/docs/maintainer/development.md#post-review-refinement-recheck):
 Journal return/idle stability, both One-Shot types/states, then date choices and
 Adaptive terminal/task hierarchy in both appearances and reviewed window/scale.
 The profile confines data/preferences/move artifacts to its temporary tree and is
@@ -239,7 +239,7 @@ The preservation audit verified 90 current public-reference mirrors, all 66 J ID
 all 42 R IDs/both withdrawals, unchanged reference assets and protected lower layers,
 migrations and dependencies. Earlier focused results remain tied to their stated source.
 
-The [narrow three-point recheck](../../maintainer/development.md#journal-preview-and-scoring-disclosure-recheck)
+The [narrow three-point recheck](https://github.com/russluber/reckonsolve/blob/246b8ea63d6d7604b75c62d879ab76c4a98fc726/docs/maintainer/development.md#journal-preview-and-scoring-disclosure-recheck)
 remains **pending**. No personal data, installed tool, protected lower layer, migration,
 dependency, private reference or Git publication changed.
 
@@ -281,7 +281,7 @@ migrations and dependencies. This supersedes the earlier candidate's source resu
 for the combined uncommitted checkpoint.
 
 The user subsequently reported acceptance of the
-[combined candidate recheck](../../maintainer/development.md#expanded-facts-and-marker-recheck),
+[combined candidate recheck](https://github.com/russluber/reckonsolve/blob/246b8ea63d6d7604b75c62d879ab76c4a98fc726/docs/maintainer/development.md#expanded-facts-and-marker-recheck),
 then requested the remaining Adaptive reveal consistency below. Earlier source results
 remain version-scoped; no personal data, installed
 tool, scoring/history rule, migration, dependency or Git publication was changed.
@@ -311,7 +311,7 @@ Actual Qt captures cover all six reading compositions collapsed/expanded in both
 palettes at 1200 × 850, plus Dark 760 × 520 horizontal-access checks. Invalid Binary
 and Resolved Numeric collapsed views were inspected. Generated evidence stays ignored
 under `build/ux-adaptive-reveals/`; this is not a complete human Windows device or
-accessibility matrix. The [short reveal recheck](../../maintainer/development.md#adaptive-overview-reveal-recheck)
+accessibility matrix. The [short reveal recheck](https://github.com/russluber/reckonsolve/blob/246b8ea63d6d7604b75c62d879ab76c4a98fc726/docs/maintainer/development.md#adaptive-overview-reveal-recheck)
 remains pending; accepted earlier presentation checks carry forward.
 
 This work extends the same uncommitted checkpoint at public `f552dc8`; private notes
@@ -347,7 +347,7 @@ Actual Qt captures cover all four states at 9/12-point Segoe UI in both appearan
 1200 × 850 and 760 × 720, plus expanded More Information. Resolved ordinary Light
 and long-unit Dark captures were inspected. Generated evidence stays ignored under
 `build/ux-numeric-definition/`; it does not establish a complete human Windows
-scaling, accessibility or device matrix. The [short placement recheck](../../maintainer/development.md#adaptive-numeric-definition-visibility-recheck)
+scaling, accessibility or device matrix. The [short placement recheck](https://github.com/russluber/reckonsolve/blob/246b8ea63d6d7604b75c62d879ab76c4a98fc726/docs/maintainer/development.md#adaptive-numeric-definition-visibility-recheck)
 remains pending alongside the prior reveal check; accepted earlier journeys carry
 forward. No personal-data operation, installed-tool replacement, protected lower-layer,
 migration, dependency or Git publication change is involved.
@@ -413,7 +413,7 @@ percentile support and focused Reset View. Journal and Settings direct returns a
 unchanged pending records were checked; representative Performance Light, Settings
 Dark, pending badges and focused Journal captures were inspected. Generated evidence
 remains ignored under `build/ux-final-utilities/`, without a complete human device,
-Windows scaling or accessibility claim. The [four-point recheck](../../maintainer/development.md#final-toolbar-and-presentation-recheck)
+Windows scaling or accessibility claim. The [four-point recheck](https://github.com/russluber/reckonsolve/blob/246b8ea63d6d7604b75c62d879ab76c4a98fc726/docs/maintainer/development.md#final-toolbar-and-presentation-recheck)
 is pending, carrying earlier accepted journeys forward. This extends the same
 uncommitted save point; no personal data, installed tools, protected lower layers,
 migration, dependency, staging, commit, tag, push or publication changed.

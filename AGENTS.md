@@ -105,7 +105,7 @@ Before adding or moving documentation, read [the documentation index](docs/READM
 | [Product specification](docs/product-spec.md) | Authoritative scope, invariants, acceptance criteria, unresolved choices, and active authorized plans. |
 | [Architecture](docs/architecture.md) | Current implemented modules, dependency direction, persistence, and transaction boundaries. |
 | [docs/decisions/](docs/decisions/README.md) | Consequential technical reasoning and current applicability/supersession notes. |
-| [docs/maintainer/](docs/README.md#maintaining-reckonsolve) | Public development/release procedures and current technical references. |
+| [docs/maintainer/](docs/README.md#maintaining-reckonsolve) | Repeatable development, verification and release procedures, plus current technical references. |
 | `notes/` (optional, Git-ignored) | Personal forecasting practice, private charters, workshops, exploratory decisions, roadmaps, and local review backlogs, maintained in a separate repository. |
 | [docs/archive/](docs/archive/README.md) | Completed plans, earlier contracts, dated validation/acceptance, and historical drafts. |
 | [CHANGELOG.md](CHANGELOG.md) | Maintained release summaries used to prepare GitHub release notes. |
@@ -134,6 +134,7 @@ Apply these conventions to all new or edited mathematics in repository Markdown 
 
 - Keep unpublished charters, exploratory designs, alternatives, open issues, and roadmaps in private notes. Deliberately publish accepted future requirements and authorized implementation criteria in the governing specification, clearly separated from current behavior. On implementation completion, reconcile the current contract and retain appropriate dated acceptance evidence in the public archive. Completed milestones are not a new work queue or implementation permission.
 - Keep architecture focused on the current system. Preserve important earlier reasoning in ADRs or clearly labeled archive records; do not rebuild chronological milestone appendices in active docs.
+- Keep repeatable test and visual review procedures in the development guide. Record dated walkthroughs, artifact identities and acceptance limits with the release evidence. Use a permanent commit link when an archived record depends on an earlier procedure.
 - Archive records must identify their version or stage and explain their historical scope. Retain relevant evidence and limits, including checks that preceded final changes. Avoid creating another full snapshot of active docs for routine edits; Git already retains file history.
 - Preserve ADR reasoning. For partial supersession, update the applicability notes in the ADR index; for a fully replaced decision, mark it Superseded and link its successor. Historical compatibility promises never restore retired runtime support.
 - Use CHANGELOG.md as the maintained release summary and prepare published notes from it. Keep reusable release steps in [the release checklist](docs/maintainer/release-checklist.md); put completed checklists and dated results in the archive. Historical note drafts are not parallel maintained release summaries.

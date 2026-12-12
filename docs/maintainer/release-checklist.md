@@ -1,72 +1,73 @@
 # Source release checklist
 
-Use this repeatable process for a source release. Completed acceptance and dated test results belong in [the archive](../archive/README.md), not in the next release's checklist. Published v0.9.0 uses schema 21/CSV 6 and the same four supported contracts; v0.8.0 remains the historical schema-20/CSV-5 baseline. The [v0.9.0 release record](../archive/releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27) identifies its publication and evidence. For a future candidate, identify the source checkpoint and artifact as well as version. Keep its changelog entry Unreleased until publication is verified. Version metadata alone creates no release, tag or publication approval.
+Identify the exact commit, package version and artifact under review. Keep the
+change summary under **Unreleased** until publication is verified. Record dated
+results and limitations in the [release archive](../archive/README.md).
 
 ## Verify the candidate
 
-1. Confirm the package version, changelog entry, intended branch/commit, and Git status.
-2. From the repository root, run:
-
-   ```powershell
-   uv sync --locked
-   uv run pytest
-   uv run ruff check .
-   uv run ruff format --check .
-   git diff --check
-   uv run python tools/check_docs.py
-   uv run python tools/check_privacy.py tree HEAD
-   uv run python tools/evaluate_search.py --size 2000
-   powershell -ExecutionPolicy Bypass -File .\tools\build_windows.ps1
-   ```
-
-3. Check `uv run rscd --version` and affected command help.
-4. Complete a focused human Windows checklist for the changed workflows, including both types/modes where affected. Use [disposable visual profiles](development.md#disposable-visual-review) to check palettes, scaling, widths, toolbar actions, keyboard navigation, and wrapping. Do not use stable personal data for fixtures.
-5. Verify supported upgrades, refusal before mutation, search repair, separate analytics, backup/reopen, and complete CSV/dictionary output. Confirm generated artifacts remain ignored.
-6. Record actual results and their limits, including whether full-suite/private-build results precede final edits. Update current guides/spec/architecture only where behavior changed. Do not reuse old acceptance as evidence for new code.
+1. Check that the checkout is at the intended commit and that version metadata,
+   intended changes and the changelog agree. Install the locked dependencies and
+   run the full [quality and documentation checks](development.md#quality-checks).
+2. Run `uv run rscd --version` and the affected command help. Use the
+   [search evaluation](search-evaluation.md#large-synthetic-corpus) and verify
+   source and private frozen delivery with their respective
+   [development procedures](development.md#source-package-readiness-checks).
+3. On disposable data check supported upgrade and refusal before mutation, search
+   repair, separate analytics populations, complete backup/reopen and the
+   analytical CSV dictionary and provenance. Exercise native journal relocation
+   and recovery when relevant. Follow the
+   [acceptance criteria](../product-spec.md#38-acceptance-criteria).
+4. Review affected desktop workflows with the
+   [disposable visual profiles](development.md#disposable-visual-review). Check
+   both types and modes where affected, Windows scaling, widths, palette, toolbar,
+   keyboard and wrapping. Record the human walkthrough separately from offscreen
+   results.
+5. Record the version, source commit, evaluated artifact, relevant test results
+   and limits. Identify any edits after earlier checks. Keep guides and the
+   governing contract aligned with the behavior being published.
 
 ## Check repository data exposure
 
-Follow the [privacy workflow](development.md#privacy-workflow) from the first
-development checkpoint. Verify local hooks are active and the automated check is
-passing for the exact staged/committed artifacts, outgoing history and public
-author identity. Keep the separate human review of synthetic-data provenance.
+Follow the [privacy workflow](development.md#privacy-workflow) throughout
+preparation. Confirm local hooks and the reviewed public author identity.
+Check the complete release tree from a checkout at its intended commit.
 
-Review the complete committed and staged file inventory before publishing. Include
-text contents of JSON, INI and lock files alongside database, backup, export, log,
-environment and build artifacts. Search for credentials and real machine/user
-paths; inspect matches rather than treating a clean extension list as sufficient.
-Synthetic fixture paths, dependency hashes and required license notices remain
-legitimate source material.
+```powershell
+uv run python tools/check_privacy.py tree HEAD
+```
 
-Local journal ownership/location/move records, access locks, presentation settings,
-moved-database notices and unfinished transfer files belong outside source tracking.
-The repository ignore rules cover their filenames. Ignore rules do not remove
-already tracked files; the user must remove those from tracking while preserving
-the local copies needed by the app. Inspect the resulting source archive too.
+Check the complete staged tree before committing and outgoing history before
+publishing. Review paths, text and provenance in the candidate and source
+package, including metadata files, package resources and license notices.
+Keep real paths, journal ownership/location records, leases, preferences,
+credentials and generated databases, backups, exports, environments and logs
+out of the published tree. A clean filename inventory alone is insufficient.
+If a path was already tracked, ignore rules do not remove that tracked copy.
+Preserve the local file when arranging removal from source. Prior Git commits
+and tags retain their content and need separate authorization to change.
 
-Keep detailed audit output under ignored `build/<task>/` or in private notes.
-Record concise dated findings and their scope in the existing release record.
-Removing a file from a later commit does not erase older commits or release tags;
-history/tag changes need separate authorization and coordinated user-owned steps.
+Keep detailed findings in ignored build output or private notes. The public
+release record can retain a concise redacted finding and its scope.
 
 ## Publish the source release
 
-1. The user adds the intended changes, commits, and pushes unless publishing is explicitly delegated.
-2. On GitHub, open Releases, draft a release, and create `vX.Y.Z` from the intended release commit on the default branch.
-3. Use `Reckonsolve vX.Y.Z` as the title and the matching [changelog](../../CHANGELOG.md) entry as the notes. Keep the changelog release date aligned with publication (UTC).
-4. Select latest when appropriate; do not mark a stable source release as prerelease.
-5. Publish and verify the tag/source archives point to the intended commit. Do not upload ignored private frozen builds. GitHub supplies the source ZIP/tarball.
-6. Update any remaining candidate wording after publication. There is no separate maintained release-note draft in the active docs.
+1. Stage and commit the reviewed changes, then push the intended branch. These
+   Git and publication steps are user-owned unless explicitly delegated.
+2. In GitHub Releases, draft **Reckonsolve vX.Y.Z** using the `vX.Y.Z` tag at the
+   intended default-branch commit. Use the matching [changelog](../../CHANGELOG.md)
+   text as the release notes.
+3. Select the intended latest/stable or prerelease status and publish. GitHub
+   generates the source ZIP and tarball. Keep ignored private bundles out of
+   release assets.
+4. Verify the published tag resolves to the intended commit and inspect the
+   generated source archive. Update the changelog with the verified UTC
+   publication date and resolve stale candidate wording. Retain the dated
+   acceptance and verification evidence in the archive.
 
 ## Refresh the installed tool
 
-Follow the user guide's [controlled update and recovery procedure](../guides/user-guide.md#adopt-the-redesigned-source). From the approved clean checkout, use the lockfile's runtime constraints and matching Python environment:
-
-```powershell
-uv sync --locked
-uv export --locked --no-dev --no-emit-project --output-file build/adoption/runtime-constraints.txt
-uv tool install --force --python .venv/Scripts/python.exe --constraints build/adoption/runtime-constraints.txt .
-rsc --version
-```
-
-Reopen the shell if needed. This refreshes GUI/CLI scripts and their development counterparts without opening either database. The first subsequent desktop open can perform a supported recovery-backed upgrade and retirement review; version output alone does not confirm adoption. Installed-tool replacement and personal-data operations require their own authorization.
+Use the [controlled update and recovery procedure](../guides/user-guide.md#adopt-the-redesigned-source).
+It covers verified pre-upgrade backup, locked runtime dependencies, matching
+GUI/CLI versions and the first desktop start with any required upgrade review.
+Installation and personal-data operations are separate from source publication.

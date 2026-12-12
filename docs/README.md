@@ -21,7 +21,7 @@ Start with the [checks before saving](guides/forecasting-guide.md#before-saving)
 | [Product specification](product-spec.md) | Authoritative scope, invariants, and acceptance criteria. |
 | [Architecture](architecture.md) | Current implementation and dependency boundaries. |
 | [Architecture decisions](decisions/README.md) | Technical reasoning and current applicability. |
-| [Development and testing](maintainer/development.md) | Setup, checks, disposable visual review, and private builds. |
+| [Development and testing](maintainer/development.md) | Setup, privacy and test checks, disposable profile selection, and package verification. |
 | [Search evaluation](maintainer/search-evaluation.md) | Relevance requirements and a reproducible benchmark. |
 | [Release checklist](maintainer/release-checklist.md) | Repeatable source-release verification and publication. |
 | [Binary scoring](maintainer/design/binary-scoring.md) | Ordinary and Trajectory Brier, diagnostics, calibration, and uncertainty. |

@@ -31,6 +31,6 @@ The tool creates a temporary database through normal application operations, ver
 
 ## Coverage and evidence
 
-One-Shot mode filtering, effective/superseded correction text, exactly-once grouping, independent connections, and search repair have focused regression coverage. The large benchmark currently builds an Adaptive corpus; do not claim it benchmarks One-Shot performance.
+The standalone benchmark builds an Adaptive Binary corpus and measures application retrieval. For a mixed four-contract corpus and request-to-render coverage, use `tests/test_journal_response_budget.py`. That regression verifies full result counts with bounded pages and reports local timings. Use the focused search and history tests for One-Shot correction text, mode filtering, grouping, independent connections and repair.
 
 [Dated benchmark results](../archive/search-benchmarks.md) and [v0.8 validation](../archive/releases/v0.8-validation.md) retain historical evidence. Reduce a sluggish or incomplete case to a synthetic regression before changing matching/ranking rules.
