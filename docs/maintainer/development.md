@@ -121,11 +121,11 @@ against arbitrary prose, deliberate bypass or an already published history.
 
 ### Main window tests
 
-Journal/workspace regressions use injected temporary journals in `test_journal_workspace.py`, `test_journal_controls.py`, `test_journal_retrieval.py` and the 2,000-record `test_journal_response_budget.py`. Recovery/writer exclusion lives in `test_upgrade_protocol.py`. Older browser/Dashboard UI assertions were replaced by these current journeys; historical migration tests still exercise their original schemas.
+Use `tests/test_main_window.py` for window startup, geometry and empty Performance states. `tests/test_journal_workspace.py` covers toolbar navigation, keyboard focus, appearance and returns to Journal. Journal controls and retrieval have dedicated tests in `tests/test_journal_controls.py` and `tests/test_journal_retrieval.py`. The 2,000-record `tests/test_journal_response_budget.py` checks result counts and reports retrieval timing. `tests/test_upgrade_protocol.py` covers upgrade recovery and writer exclusion.
 
 On Windows, Qt's offscreen plugin may expose no fonts. `tests/conftest.py` then loads installed Segoe UI faces for genuine metrics; missing-glyph-box measurements are not UI evidence. This adds no bundled font or production dependency. Human Windows/scaling acceptance remains required.
 
-`tests/test_main_window.py` covers the application shell, navigation, keyboard shortcuts, and themes. Workflow tests live in separate `test_*_ui.py` modules for creation, browsing, search, Dashboard, Detail, metadata, revisions, Journals, terminal actions, Settings, and tag management.
+For individual workflows, use `tests/test_performance_workspace.py` and the relevant `test_*_ui.py` modules for creation, Detail, metadata, revisions, Journals, terminal actions, Settings, relocation and tag management.
 
 Shared application fakes live in `tests/main_window_fakes.py`; widget helpers and function-scoped fixtures live in `tests/main_window_helpers.py`. Import fixtures explicitly into the modules that use them, keeping their scope local to those tests.
 
@@ -157,7 +157,7 @@ identity-managed launches provide those folder-move controls as well.
 
 The `detail` profile has 28 examples: the ten representative records, ten controlled cutoff/unscored/corrected-Invalid/waiting cases, and eight finishing cases. Search for **Earlier forecast scored**, **No eligible forecast**, **Corrected Invalid reason**, **Waiting for answer**, **Long history**, **Reflection history**, **Corrected exercise**, **All equal**, or **Nearby percentiles**. Long histories have 25 complete Adaptive forecasts plus Journals, Reviews and protected Definition/Journal corrections. Corrected exercises expose One-Shot transcription and later reflection provenance. All facts are seeded through ordinary application operations with controlled clocks.
 
-Review affected screens in Follow Windows, Light and Dark, relevant Windows scaling settings and normal/minimum supported widths. There is no sidebar in the first Journal/workspace slice. Check wrapping, complete dates, badges, focus, keyboard navigation, dropdowns, errors, empty states, and long selectable text. Charts need text alternatives. Preserve browsing context on Detail return.
+Review affected screens in Follow Windows, Light and Dark, relevant Windows scaling settings and normal/minimum supported widths. Check the shared toolbar, wrapping, complete dates, badges, focus, keyboard navigation, dropdowns, errors, empty states, and long selectable text. Charts need text alternatives. Preserve browsing context on Detail return.
 
 Human visual acceptance is separate from offscreen Qt tests. Dated acceptance belongs in [the archive](../archive/README.md), not this repeatable procedure.
 

@@ -8,8 +8,17 @@ retain their evaluated source and artifact scope. Earlier pending/Unreleased
 wording describes those dated stages.
 
 The [November 28 committed-file data audit](#committed-file-data-audit--2026-11-28)
-identifies a published runtime JSON marker missed by the earlier file-type review.
-Its removal from tracking and any historical cleanup remain user-owned work.
+identified a runtime JSON marker missed by the publication review. Commit
+`d31cad9` removed it from tracking on `main`. It remains in the published
+v0.9.0 tag and earlier affected commits.
+
+**Follow-up verified 2026-12-12.** GitHub's Privacy workflow passed on the
+[detached-checkout repair](https://github.com/russluber/reckonsolve/actions/runs/46292443119),
+the [reference-deletion repair](https://github.com/russluber/reckonsolve/actions/runs/46293668381)
+and [commit `f67050a`](https://github.com/russluber/reckonsolve/actions/runs/48957639668).
+The committed tree at `f67050a` also passed the local privacy check. These
+checks cover their respective snapshots and scan boundaries. They do not
+establish that older releases are free of exposure.
 
 The subsequent [compact Journal entry refinement](2026-11-13-workspace-refinement-verification.md#compact-journal-entries--2026-11-19)
 changes presentation after that candidate snapshot. Its focused/source/native checks

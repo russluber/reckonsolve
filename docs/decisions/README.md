@@ -85,9 +85,8 @@ earlier record.
 - [0019: Retire legacy runtime without rebuilding supported history](0019-retire-legacy-runtime-without-rebuilding-history.md) — Accepted 2026-09-20
 - [0020: Resolve local deadlines without silent clock changes](0020-resolve-local-deadlines-explicitly.md) — Accepted 2026-09-22
 - [0021: Preserve One-Shot originals with separate transcription snapshots](0021-one-shot-originals-and-transcription-snapshots.md) — Accepted 2026-09-26
-
-- [0022: Protect Journal upgrades with verified recovery and persistent writer guards](0022-reviewed-journal-upgrades-and-writer-guards.md) — Accepted for the first slice, 2026-11-10; native acceptance pending
-- [0023: Coordinate native journal relocation and explicit recovery](0023-native-journal-relocation-and-recovery.md) — Accepted for the authorized fourth slice, 2026-11-12; requested walkthrough accepted with recorded limits
+- [0022: Protect Journal upgrades with verified recovery and persistent writer guards](0022-reviewed-journal-upgrades-and-writer-guards.md) — Accepted 2026-11-10
+- [0023: Coordinate native journal relocation and explicit recovery](0023-native-journal-relocation-and-recovery.md) — Accepted 2026-11-12
 
 ## Current applicability
 
@@ -106,6 +105,7 @@ earlier record.
 | 0019–0020 | Current refusal-before-mutation boundary and explicit local Deadline resolution. |
 | 0021 | One-Shot originals, documentary reports, append-only correction replay and pure individual Brier/WIS; 0022 adds explicit reflection provenance without inferring older intent. |
 | 0022 | Published v0.9.0 schema-21 recovery/review, stale-writer guards and CSV-6 provenance; personal-data operations require separate authorization. |
+| 0023 | The matching desktop and CLI share one active journal location per identity. The desktop coordinates a reviewed move, protects the old path against writes and handles interrupted moves. |
 
 These notes narrow the scope of earlier reasoning without rewriting the records. When
 a future decision replaces one completely, mark it Superseded and link its successor.

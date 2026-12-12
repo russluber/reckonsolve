@@ -29,7 +29,12 @@ uv run rscd settings attention-days
 uv run rscd settings attention-days --set 21
 ```
 
-`--mode deadline` remains an alias for `--mode adaptive`. List and search default to All modes. Each command's help describes its status, type, tag, attention, date, and sorting flags; list and search have different filter surfaces. Search groups matches by prediction and identifies their source. `--include-superseded-history` also searches earlier audited text. Saved View commands are retired and are rejected before opening data.
+Both `list` and `search` default to all modes and accept `--status`, `--type`, `--mode` and `--tag`. The spelling `--mode deadline` remains an alias for `--mode adaptive`.
+
+- Use `list --search TEXT` for a case-insensitive match on the Question. You can filter by one tag.
+- Use `search QUERY` to search the full journal. Matches are grouped by prediction and identify their source. Add `--include-superseded-history` to search earlier audited text. You can repeat `--tag`, combine tags with `--tag-mode`, filter by attention or date, and choose the sort order. See `rscd search --help` for the options.
+
+Retired Saved View commands are rejected before opening data.
 
 ## Create a prediction
 

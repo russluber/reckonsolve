@@ -18,17 +18,15 @@ These excerpts retain original section numbers and historical wording. Legacy-co
 
 ## Release evidence
 
-- [Redesign readiness](releases/2026-11-13-redesign-readiness.md) — original adoption/recovery evidence and the final 0.9.0 candidate continuation, with fresh source/delivery checks and separate pending human visual approval; unreleased.
+Reckonsolve v0.9.0 received [final visual approval](releases/2026-11-13-redesign-readiness.md#final-visual-approval--2026-11-27) and was [published on 2026-11-27](releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27). Earlier references to pending checks and unreleased builds describe the stage being tested.
 
-- [Post-review workspace refinement verification](releases/2026-11-13-workspace-refinement-verification.md) — Journal/Detail/Performance/toolbar refinements and later reported acceptance, with version/environment limits retained; unreleased.
-
-- [Final integration verification](releases/2026-11-13-final-integration-verification.md) — combined contract/evidence reconciliation, Journal keyboard-focus repair and pending integrated review; unreleased.
-
-- [Journal relocation verification](releases/2026-11-12-journal-relocation-verification.md) — fourth-slice native storage/process-interruption evidence and reported walkthrough acceptance; unreleased.
-
-- [Journal/workspace checkpoint review](releases/2026-11-11-journal-workspace-review.md) — accepted first-slice walkthrough, source/test evidence and remaining integration limits; unreleased.
-- [Performance/Settings verification](releases/2026-11-12-performance-settings-verification.md) — third-slice source evidence, responsiveness measurements and reported three-journey acceptance; unreleased.
-- [New Prediction/Detail verification](releases/2026-11-11-prediction-detail-verification.md) — second-slice automated/capture evidence and pending native acceptance; unreleased.
+- [Redesign readiness](releases/2026-11-13-redesign-readiness.md) — adoption, recovery, candidate checks, publication and the [post-publication data audit](releases/2026-11-13-redesign-readiness.md#committed-file-data-audit--2026-11-28).
+- [Post-review workspace refinements](releases/2026-11-13-workspace-refinement-verification.md) — Journal, Detail, Performance and toolbar changes, with the scope and limits of each check.
+- [Final integration verification](releases/2026-11-13-final-integration-verification.md) — cross-screen checks and the Journal keyboard-focus repair.
+- [Journal relocation verification](releases/2026-11-12-journal-relocation-verification.md) — native storage and process-interruption tests and the accepted walkthrough.
+- [Journal/workspace checkpoint review](releases/2026-11-11-journal-workspace-review.md) — accepted walkthrough, automated checks and integration limits.
+- [Performance/Settings verification](releases/2026-11-12-performance-settings-verification.md) — responsiveness measurements and three accepted walkthroughs.
+- [New Prediction/Detail verification](releases/2026-11-11-prediction-detail-verification.md) — automated checks, captures and [reported completion review](releases/2026-11-11-prediction-detail-verification.md#reported-detail-completion-acceptance--2026-11-12).
 - [v0.6 visual verification](releases/v0.6-visual-verification.md) — dated palette, scaling, layout, and interaction acceptance.
 - [v0.8 manual acceptance](releases/v0.8-acceptance.md) — accepted M59 and M60 checklists.
 - [v0.8 validation](releases/v0.8-validation.md) — automated/frozen checks and their limits, including checks performed before final UI refinements.

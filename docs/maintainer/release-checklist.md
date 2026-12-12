@@ -20,7 +20,7 @@ Use this repeatable process for a source release. Completed acceptance and dated
    ```
 
 3. Check `uv run rscd --version` and affected command help.
-4. Complete a focused human Windows checklist for the changed workflows, including both types/modes where affected. Use [disposable visual profiles](development.md#disposable-visual-review) for palettes, scaling, widths, sidebar, keyboard, and wrapping. Do not use stable personal data for fixtures.
+4. Complete a focused human Windows checklist for the changed workflows, including both types/modes where affected. Use [disposable visual profiles](development.md#disposable-visual-review) to check palettes, scaling, widths, toolbar actions, keyboard navigation, and wrapping. Do not use stable personal data for fixtures.
 5. Verify supported upgrades, refusal before mutation, search repair, separate analytics, backup/reopen, and complete CSV/dictionary output. Confirm generated artifacts remain ignored.
 6. Record actual results and their limits, including whether full-suite/private-build results precede final edits. Update current guides/spec/architecture only where behavior changed. Do not reuse old acceptance as evidence for new code.
 

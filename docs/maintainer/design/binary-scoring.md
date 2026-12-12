@@ -110,10 +110,9 @@ The Forecast Deadline is:
 - Chosen when the initial forecast is committed
 - Stored as an exact timezone-aware timestamp
 - Immutable after commitment
-- The last instant at which forecasting may remain active
-- The endpoint of the predetermined trajectory-scoring window
+- The exclusive endpoint of the predetermined trajectory-scoring window
 
-The forecast is updateable on:
+The initial forecast stands from $t_0$. Revisions and Reviews must commit strictly before $T$. The forecasting window is
 
 $$
 [t_0,T)
@@ -742,17 +741,11 @@ $$
 
 there is no neutral truncation.
 
-Actual standing forecasts score through the deadline.
+Standing forecasts account for the entire window up to the Deadline.
 
 ### Revision exactly at deadline
 
-A revision committed at:
-
-$$
-t=T
-$$
-
-is rejected.
+A revision or Review attempted at $t=T$ is rejected.
 
 ### Resolution recorded long after effective resolution
 
@@ -810,24 +803,21 @@ The same proportion calculation is used in [Numeric calibration](numeric-scoring
 
 ## Illustrative Adaptive scorecard
 
-An illustrative eligible Resolved Adaptive Binary scorecard:
+Consider a resolved Adaptive Binary prediction with an initial forecast of 50% Yes.
 
 ```text
 Trajectory Brier     0.142
 Initial Brier        0.250
 Final Brier          0.040
-Updating Gain       +0.061
-Active forecasting   73%
+Hold-initial Brier   0.250
+Updating Gain       +0.108
+Forecast Weight      73%
 ```
 
-Supporting explanation:
-> Trajectory Brier is the time-weighted Brier loss of the probabilities that stood during the fixed forecasting window. Lower is better.
-
-The UI should not overwhelm the user with every metric simultaneously if that harms readability.
-
-Trajectory Brier is primary.
-
-The rest are diagnostics.
+Holding 50% Yes would give a Brier loss of 0.250 for either outcome. The neutral
+loss for the remaining 27% of the window is also 0.250. The hold-initial score
+is therefore 0.250, and Updating Gain is $0.250 - 0.142 = +0.108$.
+Trajectory Brier is the primary score. Lower is better.
 
 ## Adaptive scoring invariants
 

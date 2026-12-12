@@ -964,15 +964,14 @@ Neither a good WIS nor a high better-pair percentage tells you to revise more of
 
 #### What can I see for one prediction?
 
-Yes—open a **resolved** prediction from Predictions (or another existing entry
-point) and scroll to its resolution/scorecard area. Performance summarizes groups;
-these scorecards describe that one prediction. There is no meaningful
-single-prediction calibration curve: one observation cannot tell you whether your
-stated probabilities are reliable over repeated forecasts.
+In **Journal**, open a **Resolved** Adaptive prediction and look in **Overview**
+for its scorecard. Performance summarizes groups of predictions. A single
+scorecard cannot tell you whether your stated probabilities are reliable over
+repeated forecasts.
 
 | Model | Already displayed in Prediction Detail |
 |---|---|
-| Trajectory Binary | Effective Yes/No outcome, Trajectory Brier, final eligible probability and revision ID; expand **Score details** for Probability Scores (Initial/Final Brier), Updating (hold-initial/actual trajectory and gain), and Timing (Forecast/Neutral Weight) |
+| Trajectory Binary | Detail shows the effective Yes/No outcome and Trajectory Brier. The **Binary Scorecard** shows Initial Brier, Final Brier and the Final Eligible Forecast. Select **Show Timing & Updating Details** to compare the hold-initial and actual trajectories, see Updating Gain, and inspect Forecast and Neutral Weight. |
 | Five-quantile Numeric | Effective actual value and scored five-percentile revision; expand **WIS Breakdown** for the interval/outcome graphic, Initial/Final/Delta WIS, median error and contribution, and each interval's exact range, outcome location, width, outside distance, interval score, and weighted contribution |
 
 Binary **Forecast Weight** is that prediction's Active Forecast Fraction. It is

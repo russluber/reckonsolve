@@ -110,12 +110,12 @@ match what you actually wrote or observed. It is not a way to make a new forecas
 seeing the answer. Optional reasoning, Journal notes, and a later Postmortem can help
 explain what you learned without changing the one committed forecast.
 
-In Analytics, choose **Prediction mode → One-Shot**. The combined view has separate
-Binary and Numeric sections, with ordinary mean Binary Brier and probability calibration,
-plus Numeric quantile/interval calibration. Each answered Prediction counts once using
-its current corrected facts. Waiting for answer and Invalid records do not count.
-Reported times do not change eligibility or weight. Adaptive results remain in
-their own view, and raw Numeric WIS is never averaged across questions.
+Open **Performance** and scroll past the Adaptive sections to **One-Shot**.
+Binary shows mean Brier and probability calibration. Numeric shows percentile
+and interval calibration. Each answered Prediction counts once using its current
+corrected facts. **Answer Pending** and **Invalid** records do not count.
+Reported times do not change eligibility or weight. Adaptive and One-Shot
+results stay separate, and raw Numeric WIS is never averaged across questions.
 
 A single result does not prove calibration, and choosing which phone-note
 exercises to enter can bias a collection. Record misses as well as hits if you want the

@@ -9,7 +9,7 @@ Completed milestone plans and earlier contracts are preserved in the [historical
 ## Current contract map
 
 - [Shared product rules](#shared-product-rules): history, Journals, corrections, attention, deletion, interfaces, and recovery.
-- [Retrieval and organization](#33-retrieval-and-organization-contract): search, Saved Views, tags, and source-aware navigation.
+- [Retrieval and organization](#33-retrieval-and-organization-contract): search, tags, and source-aware navigation. See [Section 38.8](#388-compatibility-recovery-and-retained-interfaces) for Saved View retirement.
 - [Desktop presentation](#34-desktop-presentation-contract): visual system, navigation, accessibility, and responsive behavior.
 - [Adaptive forecasting](#35-adaptive-forecasting-contract): exact Deadlines, trajectory Binary, five-quantile Numeric, and compatibility.
 - [One-Shot forecasting](#36-one-shot-prediction-contract): existing answers, external notes, documentary time, transcription corrections, and separate scoring.
@@ -71,13 +71,15 @@ Resolution notes are factual provenance; Postmortem is reflection. Each Predicti
 
 Needs Postmortem includes only Resolved records with blank effective reflection and no explicit Skip completion. Skip appends an immutable completion fact, leaves score/state unchanged, and permits later reflection. A skipped entry does not return to the queue merely because reflection is blank. No reminder, penalty, or required explanation is added.
 
-### Attention and Dashboard
+<a id="attention-and-dashboard"></a>
 
-Dashboard prioritizes actionable entries, identifying type, mode, current/effective forecast, lifecycle, and overlapping attention labels. Opening a row reaches the matching Detail. Attention categories are not canonical lifecycle states.
+### Journal and attention
+
+Journal is the desktop home. Its quick views are All, Unresolved and Needs Postmortem. Opening a row reaches the matching Prediction Detail. The CLI retains separate attention classifications. These do not change lifecycle state or Journal view membership.
 
 For nonterminal Adaptive records, Needs Attention uses the later eligible revision or Review and a configurable stale threshold, default 14 complete 24-hour periods. Journal/metadata/correction activity does not reset it. Freshness uses elapsed canonical UTC time, not display dates.
 
-Ready to Resolve applies only to nonterminal Adaptive records when the computer's local calendar date is later than the optional Expected Resolution date. Expected Resolution is inclusive date-only planning metadata. Locking uses the exact immutable Deadline independently. One-Shot has no updating staleness or Expected Resolution-based attention; Waiting for answer is a presentation of its nonterminal state.
+Ready to Resolve applies only to nonterminal Adaptive records when the computer's local calendar date is later than the optional Expected Resolution date. Expected Resolution is inclusive date-only planning metadata. Locking uses the exact immutable Deadline independently. One-Shot has no updating staleness or Expected Resolution-based attention. The desktop labels an unanswered One-Shot **Answer Pending** and the CLI uses **Waiting for answer**.
 
 ### Delete versus Invalid
 
@@ -89,21 +91,21 @@ Locked, revised, edited, journaled, reviewed, Resolved, Invalid, or corrected hi
 
 Desktop and CLI are thin presentations over shared application operations and canonical SQLite. Stable `reckonsolve` and `reckonsolve-cli`/`rsc` share the stable identity; `reckonsolve-dev` and `reckonsolve-cli-dev`/`rscd` share a separate development identity. Neither copies, falls back, or synchronizes between them.
 
-CLI commands include list, show, search, saved-views, saved-view, create binary/numeric (optionally --one-shot), revise, journal, review, resolve, invalidate, delete, backup, and export-csv. Help/version finish without opening a database. IDs are stable integers. Read commands are side-effect free, with deterministic output and explicit failure instead of false empty results.
+The CLI supports `list`, `show`, `search`, `settings attention-days`, `create binary` and `create numeric` (optionally with `--one-shot`), `revise`, `journal`, `review`, `resolve`, `invalidate`, `delete`, `backup`, and `export-csv`. Help, version output and rejection of retired Saved View commands all occur before opening a database. IDs are stable integers. Read commands are side-effect free, with deterministic output and explicit failure instead of false empty results.
 
-Mutations are interactive, show current context, preserve model validation, and confirm terminal/deletion decisions. Ctrl+C/end of input cancels unfinished work. Rationale/Journal/Review prompts are single-line; desktop text can be multiline. Human-readable output is usable without ANSI color; user text is never interpreted as commands or markup. Expected failures exit nonzero.
+Interactive Prediction commands show current context, preserve model validation, and confirm terminal/deletion decisions. Ctrl+C/end of input cancels unfinished work. Rationale/Journal/Review prompts are single-line; desktop text can be multiline. Human-readable output is usable without ANSI color; user text is never interpreted as commands or markup. Expected failures exit nonzero.
 
-Metadata, Journal/terminal/transcription corrections, later Postmortem/Skip, Saved View mutation, tag-library maintenance, and search repair are desktop mutations. CLI show exposes their exact original/effective history. No JSON output, bulk mutation, arbitrary normal-user database selector, or stable scripting API is promised.
+Metadata edits, Journal/terminal/transcription corrections, later Postmortem/Skip, tag-library maintenance, search repair and journal relocation are desktop operations. CLI `show` exposes original and effective Prediction history. No JSON output, bulk mutation, arbitrary normal-user database selector, or stable scripting API is promised.
 
 Simultaneous reads and sequential writes use independent connections. Bounded lock handling and stale-context failures preserve history without overwrite or indefinite retry. A GUI change appears on the next CLI invocation; a CLI change appears on normal GUI navigation/refresh/restart. No watcher or push synchronization is added.
 
 ### Recovery, settings, and technical boundaries
 
-SQLite backup is the complete recovery artifact, verified before atomic destination replacement. It preserves supported canonical history, database settings, tags, Saved Views, and derived search state. Search may be deterministically rebuilt from canonical text on supported recovery. A successful backup alone advances last-successful-backup metadata.
+SQLite backup is the complete recovery artifact, verified before atomic destination replacement. It preserves supported canonical history, database settings, tags and derived search state. The verified pre-upgrade recovery copy retains any Saved View configurations retired during the schema-21 upgrade. Search may be deterministically rebuilt from canonical text on supported recovery. A successful backup alone advances last-successful-backup metadata.
 
-CSV format 5 is analytical relational history with a dictionary, not an importer/restore format. Section 36.5 extends the earlier format-4 layout with One-Shot files. Failed export/backup preserves the previous destination. Saved Views, settings, presentation preferences, scores, CDF points, and search-index rows are excluded from CSV.
+CSV format 6 provides relational history and a data dictionary for analysis. It includes the One-Shot originals, effective facts and correction snapshots with explicit `source_action` provenance. CSV cannot restore a journal. Failed export/backup preserves the previous destination. Saved Views, settings, presentation preferences, scores, CDF points, and search-index rows are excluded from CSV.
 
-Settings supplies data/recovery facts, backup, export, search repair, the stale threshold, and keyboard guidance. Runtime databases are outside the source tree: stable `%LOCALAPPDATA%\Reckonsolve`, development `%LOCALAPPDATA%\Reckonsolve Dev`. Identity-scoped presentation.ini is separate from canonical SQLite and excluded from backup/export.
+Desktop Settings provides appearance and date preferences, journal location and relocation, backup, export, tag management, search repair and keyboard guidance. Only the CLI configures the attention threshold through `settings attention-days --set N`. The fixed bootstrap folders are `%LOCALAPPDATA%\Reckonsolve` for stable and `%LOCALAPPDATA%\Reckonsolve Dev` for development. Each holds the original default database until a reviewed move. Identity-scoped `presentation.ini` stays in the bootstrap folder and is excluded from backup/export.
 
 Use Python managed by uv, PySide6, standard-library SQLite, explicit transactions, pure domain/analytics rules, and lightweight immutable migration history. Do not introduce an ORM, migration/chart/theme framework, hosted service, web frontend, cloud database, or production dependency without a separately justified scope decision. Tests and private builds use only disposable paths.
 
@@ -892,7 +894,7 @@ For each new v0.7 Prediction, define:
 - strictly later than `t0`;
 - committed atomically with the Prediction and first ForecastRevision;
 - immutable after commitment; and
-- the last instant at which a ForecastRevision or Forecast Review may commit.
+- the exclusive end of the forecasting window. Revisions and Reviews must commit strictly before `T`.
 
 Forecasting is allowed on the half-open interval `[t0, T)`. At exactly `T`,
 an otherwise nonterminal Prediction is Locked. Resolution and Invalidation

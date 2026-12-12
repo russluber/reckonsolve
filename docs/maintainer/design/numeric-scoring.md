@@ -298,27 +298,13 @@ Review wording refers to the current forecast or distribution. One-Shot has no F
 
 ## Adaptive Forecast Deadline
 
-Every Adaptive Numeric Prediction has one mandatory Forecast Deadline. One-Shot has none.
+Every Adaptive Numeric Prediction requires a Forecast Deadline. One-Shot has none.
 
-Let $t_0$ be the immutable system-generated commit instant of the sequence-one forecast.
+The system records the initial forecast's commit instant $t_0$ and the chosen
+Forecast Deadline $T$ atomically. Both are exact, timezone-aware and immutable.
+The Deadline must satisfy $T > t_0$.
 
-Let:
-
-$$
-T
-$$
-
-be that timestamp.
-
-The Forecast Deadline is:
-
-- Chosen atomically with the initial forecast
-- Stored as an exact timezone-aware instant
-- Strictly later than initial forecast time
-- Immutable after commitment
-- The last permissible instant for revisions and Reviews
-
-Forecasting is allowed on:
+Revisions and Reviews must commit strictly before $T$. The forecasting window is
 
 $$
 [t_0,T).
@@ -842,7 +828,7 @@ Do not discard ties.
 
 Reckonsolve is a personal forecasting system and will often have small $N$.
 
-The Analytics UI must always show the eligible sample size.
+Performance must always show the eligible sample size.
 
 Do not hide calibration until an arbitrary threshold is reached.
 
@@ -854,7 +840,7 @@ For discrete tie-band quantile calibration, show the empirical `< q` and `≤ q`
 
 ## Global Numeric Analytics UX
 
-The Numeric Analytics surface is **calibration-first**.
+The Numeric sections of Performance show calibration first.
 
 The view includes:
 
