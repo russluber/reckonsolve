@@ -58,14 +58,14 @@ from .forecast_contracts import (
     binary_corrections_relation,
     insert_prospective_contract,
     map_binary_contract,
+    map_stored_contract,
     numeric_corrections_relation,
     select_forecast_contract,
-    select_supported_contract,
 )
 from .migrations import current_schema_version
 from .one_shot_archive import read_archive as read_one_shot_archive
-from .one_shot_facts import read_one_shot
 from .quantile_archive import read_archive as read_quantile_archive
+from .tags import read_archive_tags
 from .terminal_history import effective_postmortem_sql
 
 
@@ -312,7 +312,7 @@ class PredictionRepository:
     ) -> tuple[ForecastRevision, ...] | None:
         """Load immutable forecast revisions in sequence order."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             exists = connection.execute(
                 "SELECT 1 FROM predictions WHERE id = ?",
                 (prediction_id,),
@@ -452,7 +452,7 @@ class PredictionRepository:
     ) -> JournalTimelineEvent | None:
         """Load one Journal entry with all immutable correction versions."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _select_journal_event(connection, prediction_id, entry_id)
 
     def append_journal_correction(
@@ -684,7 +684,7 @@ class PredictionRepository:
     ) -> tuple[TimelineEvent, ...] | None:
         """Load forecast and Journal events in deterministic causal order."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             exists = connection.execute(
                 "SELECT 1 FROM predictions WHERE id = ?",
                 (prediction_id,),
@@ -804,20 +804,36 @@ class PredictionRepository:
 
         return order_timeline(events, key=_timeline_sort_key)
 
+    def latest_prediction_id(self) -> int | None:
+        with self._database.read_snapshot() as connection:
+            row = connection.execute(
+                "SELECT id FROM predictions ORDER BY created_at DESC, id DESC LIMIT 1"
+            ).fetchone()
+            return None if row is None else row[0]
+
+    def has_predictions(self) -> bool:
+        with self._database.read_snapshot() as connection:
+            return (
+                connection.execute("SELECT 1 FROM predictions LIMIT 1").fetchone()
+                is not None
+            )
+
     def get_latest_prediction(self) -> PredictionDetail | None:
         """Load the newest prediction and derive its current revision."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return read_latest_prediction(connection)
 
     def list_dashboard_predictions(self) -> tuple[DashboardPrediction, ...]:
         """Load every nonterminal prediction with its current forecast facts."""
 
-        with self._database.transaction() as connection:
+        records = {}
+        with self._database.read_snapshot(one_shots=records) as connection:
             rows = connection.execute(
                 """
                 SELECT
                     prediction.id AS prediction_id,
+                    contract.forecast_model, contract.scoring_contract, contract.forecast_deadline_at,
                     prediction.question,
                     prediction.prediction_type,
                     prediction.status,
@@ -829,6 +845,8 @@ class PredictionRepository:
                      FROM forecast_reviews AS review
                      WHERE review.prediction_id = prediction.id) AS latest_review_at
                 FROM predictions AS prediction
+                JOIN prediction_forecast_contracts AS contract ON contract.prediction_id = prediction.id
+                    AND contract.forecast_model = 'binary-trajectory-v1'
                 JOIN forecast_revisions AS current_revision
                     ON current_revision.id = (
                         SELECT candidate.id
@@ -846,14 +864,9 @@ class PredictionRepository:
             return tuple(
                 replace(
                     _map_dashboard_prediction(row),
-                    forecast_contract=select_supported_contract(
-                        connection, int(row["prediction_id"])
-                    ),
+                    forecast_contract=map_stored_contract(row),
                 )
                 for row in rows
-                if not select_supported_contract(
-                    connection, int(row["prediction_id"])
-                ).is_one_shot
             ) + tuple(
                 DashboardPrediction(
                     prediction_id=item.prediction_id,
@@ -869,8 +882,10 @@ class PredictionRepository:
                     numeric_quantiles=item.numeric_quantiles,
                 )
                 for item in (
-                    *read_quantile_archive(connection),
-                    *read_one_shot_archive(connection),
+                    *read_quantile_archive(connection, {}),
+                    *read_one_shot_archive(
+                        connection, one_shots=records, tags_by_prediction={}
+                    ),
                 )
                 if item.status is PredictionStatus.OPEN
             )
@@ -880,7 +895,8 @@ class PredictionRepository:
     ) -> tuple[NeedsPostmortemPrediction, ...]:
         """Load Resolved Predictions lacking both prose and a Skip fact."""
 
-        with self._database.transaction() as connection:
+        records = {}
+        with self._database.read_snapshot(one_shots=records) as connection:
             rows = connection.execute(
                 f"""
                 SELECT
@@ -1004,12 +1020,12 @@ class PredictionRepository:
                 """
             ).fetchall()
             one_shot_queue = []
-            for item in read_one_shot_archive(connection):
+            for item in read_one_shot_archive(
+                connection, one_shots=records, tags_by_prediction={}
+            ):
                 if not item.needs_postmortem:
                     continue
-                record = read_one_shot(
-                    connection, item.prediction_id, item.forecast_contract
-                )
+                record = records[item.prediction_id]
                 one_shot_queue.append(
                     NeedsPostmortemPrediction(
                         prediction_id=item.prediction_id,
@@ -1047,13 +1063,14 @@ class PredictionRepository:
 
     def list_browser_predictions(self) -> PredictionBrowserSnapshot:
         """Read through the shared caller-snapshot implementation."""
-        with self._database.transaction() as connection:
-            return read_browser_snapshot(connection)
+        records = {}
+        with self._database.read_snapshot(one_shots=records) as connection:
+            return read_browser_snapshot(connection, one_shots=records)
 
     def get_prediction(self, prediction_id: int) -> PredictionDetail | None:
         """Load one prediction and derive its current revision."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             row = _select_prediction_detail(connection, prediction_id)
             if (
                 row is not None
@@ -1166,7 +1183,7 @@ class PredictionRepository:
     ) -> tuple[DefinitionChange, ...] | None:
         """Load immutable definition changes in save order."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             exists = connection.execute(
                 "SELECT 1 FROM predictions WHERE id = ?",
                 (prediction_id,),
@@ -1742,7 +1759,7 @@ def _parse_date(value: object) -> date | None:
 
 
 def read_browser_snapshot(
-    connection: sqlite3.Connection, *, one_shots: dict | None = None
+    connection: sqlite3.Connection, *, one_shots: dict
 ) -> PredictionBrowserSnapshot:
     """Load facts in the existing checked snapshot; open no nested transaction."""
     rows = connection.execute(
@@ -1780,8 +1797,11 @@ def read_browser_snapshot(
                         WHERE resolution.prediction_id = prediction.id
                     ) IS NULL
                 THEN 1 ELSE 0
-            END AS needs_postmortem
+            END AS needs_postmortem,
+            contract.forecast_model, contract.scoring_contract, contract.forecast_deadline_at
         FROM predictions AS prediction
+        JOIN prediction_forecast_contracts AS contract ON contract.prediction_id = prediction.id
+            AND contract.forecast_model = 'binary-trajectory-v1'
         JOIN forecast_revisions AS current_revision
             ON current_revision.id = (
                 SELECT candidate.id
@@ -1794,36 +1814,12 @@ def read_browser_snapshot(
         ORDER BY 5 DESC, 1 DESC
         """
     ).fetchall()
-    tag_rows = connection.execute(
-        """
-        SELECT prediction_tag.prediction_id, tag.display_name
-        FROM tags AS tag
-        JOIN prediction_tags AS prediction_tag
-            ON prediction_tag.tag_id = tag.id
-        ORDER BY tag.normalized_name, tag.id, prediction_tag.prediction_id
-        """
-    ).fetchall()
-
-    contracts = {
-        int(row["prediction_id"]): select_supported_contract(
-            connection, int(row["prediction_id"])
-        )
-        for row in rows
-    }
-    quantile_items = read_quantile_archive(connection) + read_one_shot_archive(
-        connection, one_shots=one_shots
+    tags_by_prediction, available_tags = read_archive_tags(connection)
+    quantile_items = read_quantile_archive(
+        connection, tags_by_prediction
+    ) + read_one_shot_archive(
+        connection, one_shots=one_shots, tags_by_prediction=tags_by_prediction
     )
-    tags_by_prediction: dict[int, list[str]] = {}
-    available_tags: list[str] = []
-    seen_tag_names: set[str] = set()
-    for row in tag_rows:
-        prediction_id = int(row["prediction_id"])
-        display_name = str(row["display_name"])
-        tags_by_prediction.setdefault(prediction_id, []).append(display_name)
-        normalized_name = display_name.casefold()
-        if normalized_name not in seen_tag_names:
-            available_tags.append(display_name)
-            seen_tag_names.add(normalized_name)
     return PredictionBrowserSnapshot(
         predictions=tuple(
             replace(
@@ -1831,10 +1827,9 @@ def read_browser_snapshot(
                     row,
                     tuple(tags_by_prediction.get(int(row["prediction_id"]), ())),
                 ),
-                forecast_contract=contracts[int(row["prediction_id"])],
+                forecast_contract=map_stored_contract(row),
             )
             for row in rows
-            if not contracts[int(row["prediction_id"])].is_one_shot
         )
         + quantile_items,
         available_tags=tuple(available_tags),

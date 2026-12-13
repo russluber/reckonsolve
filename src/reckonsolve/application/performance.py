@@ -103,7 +103,10 @@ class PerformanceOperations:
     @expected_database_read
     def query(self, request: PerformanceRequest) -> PerformanceReport:
         return summarize_performance(
-            request, *self.repository.get_performance_sources()
+            request,
+            *self.repository.get_performance_sources(
+                tag_id=request.tag_id, adaptive_unit=request.adaptive_unit
+            ),
         )
 
 
@@ -118,7 +121,11 @@ def summarize_performance(
     selected = next((tag for tag in tags if tag.tag_id == request.tag_id), None)
     effective_tag_id = selected.tag_id if selected is not None else None
     tag = selected.display_name if selected is not None else None
-    adaptive_units = tuple(sorted({r.definition.unit for r in quantiles.records}))
+    adaptive_units = (
+        quantiles.available_units
+        if quantiles.available_units is not None
+        else tuple(sorted({r.definition.unit for r in quantiles.records}))
+    )
     one_shot_units = tuple(
         sorted(
             {

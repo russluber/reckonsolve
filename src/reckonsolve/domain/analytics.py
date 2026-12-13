@@ -28,6 +28,8 @@ class TrajectoryAnalyticsSource:
     """Resolved trajectory Binary histories supplied to pure analytics."""
 
     records: tuple[TrajectoryScoringRecord, ...]
+    # A scoped report can omit unrelated histories while retaining all choices.
+    available_tags: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +47,8 @@ class QuantileScoringRecord:
 @dataclass(frozen=True, slots=True)
 class QuantileAnalyticsSource:
     records: tuple[QuantileScoringRecord, ...]
+    available_tags: tuple[str, ...] | None = None
+    available_units: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)

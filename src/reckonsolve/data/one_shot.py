@@ -49,26 +49,22 @@ class OneShotRepository:
         self.database, self.clock = database, clock
 
     def get(self, prediction_id: int) -> OneShotRecord:
-        with self.database.transaction() as connection:
-            return read_one_shot(
-                connection,
-                prediction_id,
-                select_forecast_contract(connection, prediction_id),
-            )
+        records: dict[int, OneShotRecord] = {}
+        with self.database.read_snapshot(one_shots=records) as connection:
+            if prediction_id not in records:
+                # Preserve the error for a missing or non-One-Shot identity.
+                return read_one_shot(
+                    connection,
+                    prediction_id,
+                    select_forecast_contract(connection, prediction_id),
+                )
+            return records[prediction_id]
 
     def find_detail(self, prediction_id: int) -> OneShotDetail | None:
-        with self.database.transaction() as connection:
-            row = connection.execute(
-                "SELECT * FROM predictions WHERE id = ?", (prediction_id,)
-            ).fetchone()
-            if row is None:
-                return None
-            contract = select_forecast_contract(connection, prediction_id)
-            if not contract.is_one_shot:
-                return None
-            return self._detail(
-                connection, read_one_shot(connection, prediction_id, contract)
-            )
+        records: dict[int, OneShotRecord] = {}
+        with self.database.read_snapshot(one_shots=records) as connection:
+            record = records.get(prediction_id)
+            return None if record is None else self._detail(connection, record)
 
     @staticmethod
     def _detail(connection: sqlite3.Connection, record: OneShotRecord) -> OneShotDetail:

@@ -2,7 +2,8 @@
 
 import csv
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import date, datetime, tzinfo
 from decimal import Decimal
@@ -30,7 +31,10 @@ from reckonsolve.application.quantiles import QuantileOperations
 from reckonsolve.clock import Clock, SystemClock, as_utc
 from reckonsolve.data.analytics import AnalyticsRepository
 from reckonsolve.data.database import Database
-from reckonsolve.data.metadata_snapshots import read_metadata_snapshot
+from reckonsolve.data.metadata_snapshots import (
+    read_metadata_snapshot,
+    read_navigation_prediction,
+)
 from reckonsolve.data.numeric_predictions import (
     NumericPredictionRepository,
 )
@@ -94,6 +98,7 @@ from reckonsolve.domain.browser import (
     ArchiveQueryValidationError,
     ArchiveSort,
     ArchiveTagMatchMode,
+    PredictionBrowserItem,
     PredictionBrowserSnapshot,
     classify_archive_items,
     matches_archive_query,
@@ -153,6 +158,7 @@ from reckonsolve.domain.quantiles import (
 from reckonsolve.domain.search import (
     PredictionSearchResults,
     SearchMatchMode,
+    SearchPrediction,
     SearchQuery,
     SearchValidationError,
     parse_search_text,
@@ -170,6 +176,7 @@ from reckonsolve.domain.transfer import (
     DataManagementStatus,
 )
 
+from .detail import DetailSections, collect_sections
 from .errors import (
     ApplicationError,
     BackupError,
@@ -182,6 +189,7 @@ from .errors import (
     ConcurrentTagLibraryUpdateError,
     ConcurrentTerminalCorrectionError,
     CsvExportError,
+    DatabaseBusyError,
     DuplicateTagNameError,
     ForecastReviewNotAllowedError,
     ForecastRevisionNotAllowedError,
@@ -202,7 +210,7 @@ from .errors import (
     TerminalCorrectionUnchangedError,
     ValidationError,
 )
-from .read_errors import expected_database_read
+from .read_errors import expected_database_read, translate_read_errors
 
 
 class PredictionOperations:
@@ -223,6 +231,8 @@ class PredictionOperations:
         self._search_repository = SearchRepository(database)
         self._tag_repository = TagRepository(database)
         self._database = database
+        self._read_time: datetime | None = None
+        self._read_threshold: int | None = None
         self._clock = SystemClock() if clock is None else clock
         self.one_shots = OneShotOperations(OneShotRepository(database, self._clock))
         self._quantiles = QuantileOperations(
@@ -407,8 +417,10 @@ class PredictionOperations:
     ) -> tuple[QuantileRevision, ...]:
         """Return one Numeric Prediction's immutable revisions in sequence order."""
 
-        self.get_numeric_prediction(prediction_id)
-        return self._quantiles.repository.list_revisions(prediction_id)
+        with self._database.read_group():
+            if not self._numeric_repository.contains(prediction_id):
+                raise PredictionNotFoundError(prediction_id)
+            return self._quantiles.repository.list_revisions(prediction_id)
 
     def add_numeric_forecast_review(
         self,
@@ -487,8 +499,10 @@ class PredictionOperations:
     ) -> tuple[QuantileTimelineEvent, ...]:
         """Return Numeric revisions and anchored Journal entries causally."""
 
-        self.get_numeric_prediction(prediction_id)
-        return self._quantiles.repository.list_timeline(prediction_id)
+        with self._database.read_group():
+            if not self._numeric_repository.contains(prediction_id):
+                raise PredictionNotFoundError(prediction_id)
+            return self._quantiles.repository.list_timeline(prediction_id)
 
     def resolve_numeric_prediction(
         self,
@@ -1245,12 +1259,55 @@ class PredictionOperations:
         now = as_utc(self._clock.now())
         return self._with_derived_numeric_status(detail, now)
 
+    @contextmanager
+    def read_session(self) -> Iterator[None]:
+        """Share a checked snapshot and evaluation instant for one presentation."""
+        with translate_read_errors(), self._database.read_group():
+            if self._read_time is not None:
+                yield
+                return
+            self._read_time = as_utc(self._clock.now())
+            try:
+                yield
+            finally:
+                self._read_time = None
+                self._read_threshold = None
+
+    def _read_now(self) -> datetime:
+        return self._read_time or as_utc(self._clock.now())
+
+    def attention_ids(
+        self,
+        items: Iterable[PredictionBrowserItem | SearchPrediction | DashboardPrediction],
+    ) -> tuple[frozenset[int], frozenset[int]]:
+        """Classify only the displayed records using this session's clock."""
+        with self.read_session():
+            now = self._read_now()
+            today = now.astimezone(self._local_timezone).date()
+            threshold = self.get_stale_threshold_days()
+            stale, ready = set(), set()
+            for item in items:
+                if item.forecast_contract.is_one_shot:
+                    continue
+                latest = max(
+                    item.latest_revision_at,
+                    item.latest_review_at or item.latest_revision_at,
+                )
+                if needs_attention(item.status, latest, now, threshold):
+                    stale.add(item.prediction_id)
+                if ready_to_resolve(item.status, item.expected_resolution, today):
+                    ready.add(item.prediction_id)
+            return frozenset(stale), frozenset(ready)
+
     def get_dashboard(self) -> DashboardSnapshot:
         """Return deterministic overlapping action buckets for nonterminal work."""
 
         now = as_utc(self._clock.now())
         current_date = now.astimezone(self._local_timezone).date()
-        stale_threshold_days = self.get_stale_threshold_days()
+        with self._database.read_group():
+            stale_threshold_days = self.get_stale_threshold_days()
+            dashboard = self._repository.list_dashboard_predictions()
+            pending = self._repository.list_needs_postmortem_predictions()
         predictions = tuple(
             self._classify_dashboard_prediction(
                 prediction,
@@ -1258,7 +1315,7 @@ class PredictionOperations:
                 current_date=current_date,
                 stale_threshold_days=stale_threshold_days,
             )
-            for prediction in self._repository.list_dashboard_predictions()
+            for prediction in dashboard
         )
 
         open_predictions = tuple(
@@ -1320,9 +1377,7 @@ class PredictionOperations:
             needs_attention_predictions=needs_attention_predictions,
             ready_to_resolve_predictions=ready_to_resolve_predictions,
             locked_predictions=locked_predictions,
-            needs_postmortem_predictions=(
-                self._repository.list_needs_postmortem_predictions()
-            ),
+            needs_postmortem_predictions=pending,
         )
 
     @expected_database_read
@@ -1364,10 +1419,11 @@ class PredictionOperations:
             sort=sort,
             text_active=bool(search_key),
         )
-        now = as_utc(self._clock.now())
-        current_date = now.astimezone(self._local_timezone).date()
-        stale_threshold_days = self.get_stale_threshold_days()
-        snapshot = self._repository.list_browser_predictions()
+        with self.read_session():
+            now = self._read_now()
+            current_date = now.astimezone(self._local_timezone).date()
+            stale_threshold_days = self.get_stale_threshold_days()
+            snapshot = self._repository.list_browser_predictions()
         predictions = classify_archive_items(
             snapshot.predictions,
             current_date=current_date,
@@ -1442,68 +1498,69 @@ class PredictionOperations:
         )
 
         try:
-            predictions, candidates, available_tags = (
-                self._search_repository.find_candidates(
-                    parsed_text,
-                    include_superseded=query.include_superseded,
-                )
-            )
-            now = as_utc(self._clock.now())
-            current_date = now.astimezone(self._local_timezone).date()
-            stale_threshold_days = self.get_stale_threshold_days()
-            classified_predictions = classify_archive_items(
-                predictions.values(),
-                current_date=current_date,
-                now=now,
-            )
-            effective_predictions = {
-                prediction.prediction_id: prediction
-                for prediction in classified_predictions
-                if matches_archive_query(
-                    prediction,
-                    archive_query,
-                    now=now,
-                    current_date=current_date,
-                    stale_threshold_days=stale_threshold_days,
-                    local_timezone=self._local_timezone,
-                )
-            }
-            hits = rank_search_candidates(
-                parsed_text,
-                query.match_mode,
-                effective_predictions,
-                candidates,
-            )
-            if archive_query.sort is not ArchiveSort.RELEVANCE:
-                hits_by_prediction_id = {
-                    hit.prediction.prediction_id: hit for hit in hits
-                }
-                hits = tuple(
-                    hits_by_prediction_id[prediction.prediction_id]
-                    for prediction in sort_archive_items(
-                        (hit.prediction for hit in hits),
-                        archive_query.sort,
-                    )
-                )
-            any_word_available = (
-                query.match_mode is SearchMatchMode.ALL
-                and not hits
-                and bool(
-                    rank_search_candidates(
+            with self.read_session():
+                predictions, candidates, available_tags = (
+                    self._search_repository.find_candidates(
                         parsed_text,
-                        SearchMatchMode.ANY,
-                        effective_predictions,
-                        candidates,
+                        include_superseded=query.include_superseded,
                     )
                 )
-            )
-            suggestion = None
-            if not hits:
-                suggestion = self._search_repository.suggest_spelling(
-                    parsed_text,
-                    include_superseded=query.include_superseded,
+                now = self._read_now()
+                current_date = now.astimezone(self._local_timezone).date()
+                stale_threshold_days = self.get_stale_threshold_days()
+                classified_predictions = classify_archive_items(
+                    predictions.values(),
+                    current_date=current_date,
+                    now=now,
                 )
-        except SearchIndexBusyError as error:
+                effective_predictions = {
+                    prediction.prediction_id: prediction
+                    for prediction in classified_predictions
+                    if matches_archive_query(
+                        prediction,
+                        archive_query,
+                        now=now,
+                        current_date=current_date,
+                        stale_threshold_days=stale_threshold_days,
+                        local_timezone=self._local_timezone,
+                    )
+                }
+                hits = rank_search_candidates(
+                    parsed_text,
+                    query.match_mode,
+                    effective_predictions,
+                    candidates,
+                )
+                if archive_query.sort is not ArchiveSort.RELEVANCE:
+                    hits_by_prediction_id = {
+                        hit.prediction.prediction_id: hit for hit in hits
+                    }
+                    hits = tuple(
+                        hits_by_prediction_id[prediction.prediction_id]
+                        for prediction in sort_archive_items(
+                            (hit.prediction for hit in hits),
+                            archive_query.sort,
+                        )
+                    )
+                any_word_available = (
+                    query.match_mode is SearchMatchMode.ALL
+                    and not hits
+                    and bool(
+                        rank_search_candidates(
+                            parsed_text,
+                            SearchMatchMode.ANY,
+                            effective_predictions,
+                            candidates,
+                        )
+                    )
+                )
+                suggestion = None
+                if not hits:
+                    suggestion = self._search_repository.suggest_spelling(
+                        parsed_text,
+                        include_superseded=query.include_superseded,
+                    )
+        except (SearchIndexBusyError, DatabaseBusyError) as error:
             raise SearchUnavailableError(
                 "The local database is busy with another Reckonsolve action. "
                 "Wait a moment and search again."
@@ -1699,14 +1756,17 @@ class PredictionOperations:
         """
 
         self._validate_positive_token(prediction_id, "prediction_id")
-        quantile_source = self._analytics_repository.get_quantile_source(prediction_id)
-        if quantile_source is not None:
-            return resolved_quantile_scorecard(*quantile_source)
-        trajectory_source = self._analytics_repository.get_trajectory_source(
-            prediction_id
-        )
-        if trajectory_source is not None:
-            return trajectory_scorecard(*trajectory_source)
+        with self._database.read_group():
+            quantile_source = self._analytics_repository.get_quantile_source(
+                prediction_id
+            )
+            if quantile_source is not None:
+                return resolved_quantile_scorecard(*quantile_source)
+            trajectory_source = self._analytics_repository.get_trajectory_source(
+                prediction_id
+            )
+            if trajectory_source is not None:
+                return trajectory_scorecard(*trajectory_source)
         return None
 
     def get_forecast_analytics(
@@ -1847,9 +1907,14 @@ class PredictionOperations:
     def get_stale_threshold_days(self) -> int:
         """Return the persisted Needs Attention threshold."""
 
+        if self._read_threshold is not None:
+            return self._read_threshold
         value = self._settings_repository.get_stale_threshold_days()
         try:
-            return validate_stale_threshold_days(value)
+            threshold = validate_stale_threshold_days(value)
+            if self._read_time is not None:
+                self._read_threshold = threshold
+            return threshold
         except AttentionValidationError as error:
             raise ValidationError(str(error), field="stale_threshold_days") from error
 
@@ -1868,7 +1933,7 @@ class PredictionOperations:
         detail = self._repository.get_prediction(prediction_id)
         if detail is None:
             raise PredictionNotFoundError(prediction_id)
-        return self._with_derived_status(detail, as_utc(self._clock.now()))
+        return self._with_derived_status(detail, self._read_now())
 
     def get_numeric_prediction(self, prediction_id: int) -> NumericPrediction:
         """Return one Numeric Prediction with current interval and metadata."""
@@ -1876,7 +1941,7 @@ class PredictionOperations:
         detail = self._numeric_repository.get_prediction(prediction_id)
         if detail is None:
             raise PredictionNotFoundError(prediction_id)
-        return self._with_derived_numeric_status(detail, as_utc(self._clock.now()))
+        return self._with_derived_numeric_status(detail, self._read_now())
 
     @expected_database_read
     def get_prediction_for_navigation(
@@ -1885,28 +1950,38 @@ class PredictionOperations:
     ) -> PredictionDetail | NumericPrediction | OneShotDetail:
         """Load one current Prediction of either forecast type for Detail routing."""
 
-        one_shot = self.one_shots.repository.find_detail(prediction_id)
-        if one_shot is not None:
-            return one_shot
-        detail = self._repository.get_prediction(prediction_id)
-        if detail is not None:
-            return self._with_derived_status(detail, as_utc(self._clock.now()))
-        numeric_detail = self._numeric_repository.get_prediction(prediction_id)
-        if numeric_detail is not None:
-            return self._with_derived_numeric_status(
-                numeric_detail,
-                as_utc(self._clock.now()),
-            )
-        raise PredictionNotFoundError(prediction_id)
+        with self.read_session():
+            detail = read_navigation_prediction(self._database, prediction_id)
+            if detail is None:
+                raise PredictionNotFoundError(prediction_id)
+            if isinstance(detail, OneShotDetail):
+                return detail
+            if isinstance(detail, NumericPrediction):
+                return self._with_derived_numeric_status(detail, self._read_now())
+            return self._with_derived_status(detail, self._read_now())
 
+    @expected_database_read
     def get_latest_for_navigation(
         self,
     ) -> PredictionDetail | NumericPrediction | OneShotDetail | None:
-        rows = self._repository.list_browser_predictions().predictions
-        if not rows:
+        with self._database.read_group():
+            identifier = self._repository.latest_prediction_id()
+            return (
+                None
+                if identifier is None
+                else self.get_prediction_for_navigation(identifier)
+            )
+
+    def get_detail_sections(
+        self, prediction: PredictionDetail | NumericPrediction | OneShotDetail | None
+    ) -> DetailSections | None:
+        if prediction is None or isinstance(prediction, OneShotDetail):
             return None
-        latest = max(rows, key=lambda p: (p.created_at, p.prediction_id))
-        return self.get_prediction_for_navigation(latest.prediction_id)
+        with self.read_session():
+            return collect_sections(self, prediction)
+
+    def has_predictions(self) -> bool:
+        return self._repository.has_predictions()
 
     def require_deadline_operation(self, prediction_id: int) -> None:
         if self.one_shots.repository.find_detail(prediction_id) is not None:

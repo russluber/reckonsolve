@@ -204,7 +204,8 @@ class TagManagerDialog(QDialog):
         self.setTabOrder(self.merge_button, self.delete_button)
         self.setTabOrder(self.delete_button, close_button)
 
-        self.filter_input.textChanged.connect(self.refresh)
+        self._all_tags: tuple[TagLibraryItem, ...] = ()
+        self.filter_input.textChanged.connect(self._apply_filter)
         self.table.itemSelectionChanged.connect(self._update_action_state)
         self.rename_button.clicked.connect(self._rename_selected)
         self.merge_button.clicked.connect(self._merge_selected)
@@ -215,15 +216,21 @@ class TagManagerDialog(QDialog):
     def refresh(self) -> None:
         """Reload current counts while preserving stable-ID selection."""
 
-        selected_ids = set(self._selected_tag_ids())
         try:
-            tags = self._operations.list_tags(self.filter_input.text())
+            self._all_tags = self._operations.list_tags()
         except (ForecastContractIntegrityError, MigrationError) as error:
             self._refuse_archive(error)
             return
         except ApplicationError as error:
             self._show_status(str(error), is_error=True)
             return
+        self._apply_filter()
+
+    def _apply_filter(self) -> None:
+        selected_ids = set(self._selected_tag_ids())
+        key = self.filter_input.text().strip().casefold()
+        tags = tuple(tag for tag in self._all_tags if key in tag.normalized_name)
+        self.table.clearSelection()
         self._tags_by_id = {tag.tag_id: tag for tag in tags}
         self.table.setRowCount(len(tags))
         for row, tag in enumerate(tags):
@@ -257,6 +264,14 @@ class TagManagerDialog(QDialog):
             return
         except ApplicationError as error:
             self._show_status(str(error), is_error=True)
+            self.refresh()
+            return
+        if current != preview.context.item:
+            self._show_status(
+                "The tag library changed. Review the current tags and try again.",
+                is_error=True,
+            )
+            self.refresh()
             return
         answer = QMessageBox.question(
             self,
@@ -321,6 +336,14 @@ class TagManagerDialog(QDialog):
             return
         except ApplicationError as error:
             self._show_status(str(error), is_error=True)
+            self.refresh()
+            return
+        if target != preview.target_tag or set(sources) != set(preview.source_tags):
+            self._show_status(
+                "The tag library changed. Review the current tags and try again.",
+                is_error=True,
+            )
+            self.refresh()
             return
         source_names = ", ".join(repr(tag.display_name) for tag in sources)
         answer = QMessageBox.question(
@@ -369,6 +392,14 @@ class TagManagerDialog(QDialog):
             return
         except ApplicationError as error:
             self._show_status(str(error), is_error=True)
+            self.refresh()
+            return
+        if current != preview.tag:
+            self._show_status(
+                "The tag library changed. Review the current tags and try again.",
+                is_error=True,
+            )
+            self.refresh()
             return
         answer = QMessageBox.question(
             self,

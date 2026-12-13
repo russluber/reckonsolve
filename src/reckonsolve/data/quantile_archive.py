@@ -13,18 +13,21 @@ from reckonsolve.domain.predictions import (
 from reckonsolve.domain.quantiles import FiveQuantiles
 
 from .forecast_contracts import (
+    map_stored_contract,
     quantile_tables_exist,
-    select_forecast_contract,
 )
-from .terminal_history import _select_numeric_resolution_history
+from .terminal_history import read_numeric_histories
 
 
-def read_archive(connection: sqlite3.Connection) -> tuple[PredictionBrowserItem, ...]:
+def read_archive(
+    connection: sqlite3.Connection, tags_by_prediction: dict[int, list[str]]
+) -> tuple[PredictionBrowserItem, ...]:
     """Read inside the caller's whole-archive-validated transaction."""
     if not quantile_tables_exist(connection):
         return ()
     rows = connection.execute("""
-        SELECT p.*, r.created_at AS revision_at,
+        SELECT p.*, c.forecast_model, c.scoring_contract, c.forecast_deadline_at,
+               r.created_at AS revision_at,
                r.q05_scaled, r.q25_scaled, r.q50_scaled, r.q75_scaled, r.q95_scaled,
                (SELECT MAX(created_at) FROM forecast_reviews WHERE prediction_id = p.id) AS review_at,
                (SELECT invalidated_at FROM prediction_invalidations WHERE prediction_id = p.id) AS invalid_at
@@ -35,17 +38,14 @@ def read_archive(connection: sqlite3.Connection) -> tuple[PredictionBrowserItem,
           AND r.sequence = (SELECT MAX(sequence) FROM numeric_quantile_revisions WHERE prediction_id = p.id)
         ORDER BY p.created_at DESC, p.id DESC
     """).fetchall()
+    histories = read_numeric_histories(
+        connection, tuple(row["id"] for row in rows if row["status"] == "resolved")
+    )
     result = []
     for row in rows:
-        history = _select_numeric_resolution_history(connection, row["id"])
+        history = histories.get(row["id"])
         resolution = history.effective if history else None
-        tags = tuple(
-            r[0]
-            for r in connection.execute(
-                "SELECT t.display_name FROM tags t JOIN prediction_tags p ON p.tag_id = t.id WHERE p.prediction_id = ? ORDER BY t.normalized_name, t.id",
-                (row["id"],),
-            )
-        )
+        tags = tuple(tags_by_prediction.get(row["id"], ()))
         result.append(
             PredictionBrowserItem(
                 prediction_id=row["id"],
@@ -72,7 +72,7 @@ def read_archive(connection: sqlite3.Connection) -> tuple[PredictionBrowserItem,
                     and not resolution.postmortem
                     and history.postmortem_completion is None
                 ),
-                forecast_contract=select_forecast_contract(connection, row["id"]),
+                forecast_contract=map_stored_contract(row),
                 numeric_quantiles=FiveQuantiles(
                     *(
                         FixedPrecisionValue(

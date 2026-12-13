@@ -74,7 +74,11 @@ def read_prediction(
     connection: sqlite3.Connection, prediction_id: int
 ) -> NumericPrediction:
     definition = read_definition(connection, prediction_id)
-    revisions = read_revisions(connection, prediction_id)
+    latest = connection.execute(
+        "SELECT * FROM numeric_quantile_revisions WHERE prediction_id = ? ORDER BY sequence DESC LIMIT 1",
+        (prediction_id,),
+    ).fetchone()
+    revision = map_quantile_revision(latest, definition)
     row = connection.execute(
         "SELECT * FROM predictions WHERE id = ?", (prediction_id,)
     ).fetchone()
@@ -82,7 +86,7 @@ def read_prediction(
         "SELECT * FROM prediction_invalidations WHERE prediction_id = ?",
         (prediction_id,),
     ).fetchone()
-    untouched = row["metadata_version"] == 1 and len(revisions) == 1
+    untouched = row["metadata_version"] == 1 and revision.sequence == 1
     terminal = _select_numeric_resolution_history(connection, prediction_id)
     for table in (
         "journal_entries",
@@ -105,7 +109,7 @@ def read_prediction(
         PredictionStatus(row["status"]),
         parse_utc(row["created_at"]),
         parse_utc(row["updated_at"]),
-        revisions[-1],
+        revision,
         background=row["background"],
         resolution_criteria=row["resolution_criteria"],
         expected_resolution=date.fromisoformat(row["expected_resolution"])
@@ -156,28 +160,27 @@ def read_revisions(
         "SELECT * FROM numeric_quantile_revisions WHERE prediction_id = ? ORDER BY sequence",
         (prediction_id,),
     ).fetchall()
-    revisions = []
-    for row in rows:
-        quantiles = FiveQuantiles(
-            *(
-                FixedPrecisionValue(
-                    row[f"q{level:02}_scaled"], definition.decimal_places
-                )
-                for level in (5, 25, 50, 75, 95)
-            )
+    return tuple(map_quantile_revision(row, definition) for row in rows)
+
+
+def map_quantile_revision(
+    row: sqlite3.Row, definition: QuantileDefinition
+) -> QuantileRevision:
+    quantiles = FiveQuantiles(
+        *(
+            FixedPrecisionValue(row[f"q{level:02}_scaled"], definition.decimal_places)
+            for level in (5, 25, 50, 75, 95)
         )
-        definition.validate_quantiles(quantiles)
-        revisions.append(
-            QuantileRevision(
-                row["id"],
-                prediction_id,
-                quantiles,
-                row["sequence"],
-                parse_utc(row["created_at"]),
-                row["rationale"],
-            )
-        )
-    return tuple(revisions)
+    )
+    definition.validate_quantiles(quantiles)
+    return QuantileRevision(
+        row["id"],
+        row["prediction_id"],
+        quantiles,
+        row["sequence"],
+        parse_utc(row["created_at"]),
+        row["rationale"],
+    )
 
 
 def _insert_revision(
@@ -328,11 +331,11 @@ class QuantilePredictionRepository:
         return saved
 
     def list_revisions(self, prediction_id: int) -> tuple[QuantileRevision, ...]:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return read_revisions(connection, prediction_id)
 
     def get_prediction(self, prediction_id: int) -> NumericPrediction:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return read_prediction(connection, prediction_id)
 
     def add_note(
@@ -523,7 +526,7 @@ class QuantilePredictionRepository:
             return read_prediction(connection, prediction_id)
 
     def list_timeline(self, prediction_id: int) -> tuple[QuantileTimelineEvent, ...]:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return read_timeline(connection, prediction_id)
 
 

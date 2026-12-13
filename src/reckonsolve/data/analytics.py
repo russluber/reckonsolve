@@ -18,20 +18,25 @@ from reckonsolve.domain.predictions import (
     ForecastRevision,
     NumericResolutionHistory,
 )
-from reckonsolve.domain.quantiles import QuantileDefinition, QuantileRevision
+from reckonsolve.domain.quantiles import (
+    NumericValueConstraint,
+    QuantileDefinition,
+    QuantileRevision,
+)
 from reckonsolve.domain.tags import TagLibraryItem
 
-from .database import Database
+from .database import Database, id_batches
 from .forecast_contracts import (
-    check_forecast_contract_integrity,
+    map_stored_contract,
     select_supported_contract,
 )
-from .one_shot_facts import read_one_shot
-from .quantiles import read_definition, read_revisions
-from .tags import _list_tags
+from .quantiles import map_quantile_revision, read_definition, read_revisions
+from .tags import _list_tags, read_archive_tags
 from .terminal_history import (
     _select_binary_resolution_history,
     _select_numeric_resolution_history,
+    read_binary_histories,
+    read_numeric_histories,
 )
 
 
@@ -43,12 +48,16 @@ class AnalyticsRepository:
 
     def get_one_shot_source(self) -> OneShotAnalyticsSource:
         """Read corrected facts and current tags together in one checked snapshot."""
-        with self._database.transaction() as connection:
-            check_forecast_contract_integrity(connection)
-            return _load_one_shot_source(connection)
+        records = {}
+        with self._database.read_snapshot(one_shots=records) as connection:
+            tags, _ = read_archive_tags(connection)
+            return _load_one_shot_source(connection, records, tags)
 
     def get_performance_sources(
         self,
+        *,
+        tag_id: int | None = None,
+        adaptive_unit: str | None = None,
     ) -> tuple[
         TrajectoryAnalyticsSource,
         QuantileAnalyticsSource,
@@ -58,11 +67,16 @@ class AnalyticsRepository:
         """One admitted read-only snapshot for all four report populations."""
         one_shots: dict[int, OneShotRecord] = {}
         with self._database.read_snapshot(one_shots=one_shots) as connection:
+            library = _list_tags(connection)
+            tag = next(
+                (item.display_name for item in library if item.tag_id == tag_id), None
+            )
+            tags, _ = read_archive_tags(connection)
             return (
-                _load_trajectory_source(connection),
-                _load_quantile_source(connection),
-                _load_one_shot_source(connection, one_shots),
-                _list_tags(connection),
+                _load_trajectory_source(connection, tags, tag),
+                _load_quantile_source(connection, tags, tag, adaptive_unit),
+                _load_one_shot_source(connection, one_shots, tags),
+                library,
             )
 
     def get_quantile_source(
@@ -76,7 +90,7 @@ class AnalyticsRepository:
         ]
         | None
     ):
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             row = connection.execute(
                 "SELECT status FROM predictions WHERE id = ?", (prediction_id,)
             ).fetchone()
@@ -104,7 +118,7 @@ class AnalyticsRepository:
         | None
     ):
         """One consistent snapshot of a resolved prospective Binary and all revisions."""
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             if (
                 connection.execute(
                     "SELECT 1 FROM predictions WHERE id = ? AND prediction_type = 'binary' AND status = 'resolved'",
@@ -145,16 +159,27 @@ class AnalyticsRepository:
     ]:
         """Read every aggregate cohort from one consistent SQLite snapshot."""
 
-        with self._database.transaction() as connection:
-            check_forecast_contract_integrity(connection)
+        with self._database.read_snapshot() as connection:
+            tags, _ = read_archive_tags(connection)
             return (
-                _load_trajectory_source(connection),
-                _load_quantile_source(connection),
+                _load_trajectory_source(connection, tags),
+                _load_quantile_source(connection, tags),
             )
 
 
+def _available_tags(
+    rows: list[sqlite3.Row], tags: dict[int, list[str]]
+) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            {t for row in rows for t in tags.get(row["prediction_id"], ())},
+            key=str.casefold,
+        )
+    )
+
+
 def _load_trajectory_source(
-    connection: sqlite3.Connection,
+    connection: sqlite3.Connection, tags: dict[int, list[str]], tag: str | None = None
 ) -> TrajectoryAnalyticsSource:
     if (
         connection.execute(
@@ -166,7 +191,8 @@ def _load_trajectory_source(
         return TrajectoryAnalyticsSource(records=())
     rows = connection.execute(
         """
-        SELECT prediction.id AS prediction_id, prediction.question
+        SELECT prediction.id AS prediction_id, prediction.question, prediction.prediction_type,
+               contract.forecast_model, contract.scoring_contract, contract.forecast_deadline_at
         FROM predictions AS prediction
         JOIN prediction_forecast_contracts AS contract
             ON contract.prediction_id = prediction.id
@@ -179,63 +205,53 @@ def _load_trajectory_source(
         ORDER BY resolution.resolved_at, resolution.id
         """
     ).fetchall()
-    prediction_ids = tuple(int(row["prediction_id"]) for row in rows)
-    if not prediction_ids:
-        return TrajectoryAnalyticsSource(records=())
-    placeholders = ", ".join("?" for _ in prediction_ids)
-    revision_rows = connection.execute(
-        f"""
-        SELECT *
-        FROM forecast_revisions
-        WHERE prediction_id IN ({placeholders})
-        ORDER BY prediction_id, sequence
+    available = _available_tags(rows, tags) if tag is not None else None
+    if tag is not None:
+        rows = [r for r in rows if tag in tags.get(r["prediction_id"], ())]
+    ids = tuple(row["prediction_id"] for row in rows)
+    histories = read_binary_histories(connection, ids)
+    revisions: dict[int, list[ForecastRevision]] = {}
+    for batch in id_batches(connection, ids):
+        placeholders = ", ".join("?" for _ in batch)
+        for row in connection.execute(
+            f"""
+            SELECT * FROM forecast_revisions WHERE prediction_id IN ({placeholders})
+            ORDER BY prediction_id, sequence
         """,
-        prediction_ids,
-    ).fetchall()
-    tag_rows = connection.execute(
-        f"""
-        SELECT prediction_tag.prediction_id, tag.display_name,
-               tag.normalized_name, tag.id AS tag_id
-        FROM prediction_tags AS prediction_tag
-        JOIN tags AS tag ON tag.id = prediction_tag.tag_id
-        WHERE prediction_tag.prediction_id IN ({placeholders})
-        ORDER BY tag.normalized_name, tag.id, prediction_tag.prediction_id
-        """,
-        prediction_ids,
-    ).fetchall()
-    revisions_by_prediction: dict[int, list[ForecastRevision]] = {}
-    for row in revision_rows:
-        prediction_id = int(row["prediction_id"])
-        revisions_by_prediction.setdefault(prediction_id, []).append(
-            ForecastRevision(
-                int(row["id"]),
-                prediction_id,
-                int(row["probability_percent"]),
-                int(row["sequence"]),
-                parse_utc(str(row["created_at"])),
-                row["rationale"],
+            batch,
+        ):
+            identifier = row["prediction_id"]
+            revisions.setdefault(identifier, []).append(
+                ForecastRevision(
+                    row["id"],
+                    identifier,
+                    row["probability_percent"],
+                    row["sequence"],
+                    parse_utc(row["created_at"]),
+                    row["rationale"],
+                )
             )
-        )
-    tags_by_prediction, _available_tags = _group_tags(list(tag_rows))
-    records: list[TrajectoryScoringRecord] = []
-    for row in rows:
-        prediction_id = int(row["prediction_id"])
-        contract = select_supported_contract(connection, prediction_id)
-        history = _select_binary_resolution_history(connection, prediction_id)
-        assert contract is not None and history is not None
-        records.append(
+    return TrajectoryAnalyticsSource(
+        tuple(
             TrajectoryScoringRecord(
-                question=str(row["question"]),
-                contract=contract,
-                revisions=tuple(revisions_by_prediction[prediction_id]),
-                resolution_history=history,
-                tags=tuple(tags_by_prediction.get(prediction_id, ())),
+                question=row["question"],
+                contract=map_stored_contract(row),
+                revisions=tuple(revisions[row["prediction_id"]]),
+                resolution_history=histories[row["prediction_id"]],
+                tags=tuple(tags.get(row["prediction_id"], ())),
             )
-        )
-    return TrajectoryAnalyticsSource(records=tuple(records))
+            for row in rows
+        ),
+        available,
+    )
 
 
-def _load_quantile_source(connection: sqlite3.Connection) -> QuantileAnalyticsSource:
+def _load_quantile_source(
+    connection: sqlite3.Connection,
+    tags: dict[int, list[str]],
+    tag: str | None = None,
+    unit: str | None = None,
+) -> QuantileAnalyticsSource:
     # Historical fixture schemas have no prospective Numeric tables.
     if (
         connection.execute(
@@ -247,7 +263,11 @@ def _load_quantile_source(connection: sqlite3.Connection) -> QuantileAnalyticsSo
         return QuantileAnalyticsSource(records=())
     rows = connection.execute(
         """
-        SELECT p.id, p.question FROM predictions AS p
+        SELECT p.id AS prediction_id, p.question, p.prediction_type,
+               p.numeric_unit, p.numeric_precision, d.value_constraint,
+               c.forecast_model, c.scoring_contract, c.forecast_deadline_at
+        FROM predictions AS p
+        JOIN numeric_quantile_definitions d ON d.prediction_id = p.id
         JOIN prediction_forecast_contracts AS c ON c.prediction_id = p.id
         JOIN numeric_resolutions AS r ON r.prediction_id = p.id
         WHERE p.status = 'resolved' AND p.prediction_type = 'numeric'
@@ -256,53 +276,61 @@ def _load_quantile_source(connection: sqlite3.Connection) -> QuantileAnalyticsSo
         ORDER BY r.resolved_at, r.id
         """
     ).fetchall()
-    records: list[QuantileScoringRecord] = []
-    for row in rows:
-        prediction_id = int(row["id"])
-        contract = select_supported_contract(connection, prediction_id)
-        history = _select_numeric_resolution_history(connection, prediction_id)
-        assert contract is not None and history is not None
-        tags = tuple(
-            str(tag[0])
-            for tag in connection.execute(
-                "SELECT t.display_name FROM tags AS t "
-                "JOIN prediction_tags AS pt ON pt.tag_id = t.id "
-                "WHERE pt.prediction_id = ? ORDER BY t.normalized_name, t.id",
-                (prediction_id,),
-            )
+    available_tags = available_units = None
+    if tag is not None or unit is not None:
+        available_tags = _available_tags(rows, tags)
+        available_units = tuple(sorted({row["numeric_unit"] for row in rows}))
+        rows = [
+            row
+            for row in rows
+            if (tag is None or tag in tags.get(row["prediction_id"], ()))
+            and (unit is None or row["numeric_unit"] == unit)
+        ]
+    definitions = {
+        row["prediction_id"]: QuantileDefinition(
+            row["numeric_unit"],
+            row["numeric_precision"],
+            NumericValueConstraint(row["value_constraint"]),
         )
-        records.append(
+        for row in rows
+    }
+    ids = tuple(definitions)
+    histories = read_numeric_histories(connection, ids)
+    revisions: dict[int, list[QuantileRevision]] = {}
+    for batch in id_batches(connection, ids):
+        placeholders = ", ".join("?" for _ in batch)
+        for row in connection.execute(
+            f"""
+            SELECT * FROM numeric_quantile_revisions WHERE prediction_id IN ({placeholders})
+            ORDER BY prediction_id, sequence
+        """,
+            batch,
+        ):
+            identifier = row["prediction_id"]
+            revisions.setdefault(identifier, []).append(
+                map_quantile_revision(row, definitions[identifier])
+            )
+    return QuantileAnalyticsSource(
+        tuple(
             QuantileScoringRecord(
-                question=str(row["question"]),
-                contract=contract,
-                definition=read_definition(connection, prediction_id),
-                revisions=read_revisions(connection, prediction_id),
-                resolution_history=history,
-                tags=tags,
+                question=row["question"],
+                contract=map_stored_contract(row),
+                definition=definitions[row["prediction_id"]],
+                revisions=tuple(revisions[row["prediction_id"]]),
+                resolution_history=histories[row["prediction_id"]],
+                tags=tuple(tags.get(row["prediction_id"], ())),
             )
-        )
-    return QuantileAnalyticsSource(tuple(records))
-
-
-def _group_tags(
-    rows: list[sqlite3.Row],
-) -> tuple[dict[int, list[str]], tuple[str, ...]]:
-    tags_by_prediction: dict[int, list[str]] = {}
-    available_tags: list[str] = []
-    seen_tags: set[str] = set()
-    for row in rows:
-        prediction_id = int(row["prediction_id"])
-        display_name = str(row["display_name"])
-        tags_by_prediction.setdefault(prediction_id, []).append(display_name)
-        normalized_name = str(row["normalized_name"])
-        if normalized_name not in seen_tags:
-            available_tags.append(display_name)
-            seen_tags.add(normalized_name)
-    return tags_by_prediction, tuple(available_tags)
+            for row in rows
+        ),
+        available_tags,
+        available_units,
+    )
 
 
 def _load_one_shot_source(
-    connection: sqlite3.Connection, one_shots: dict[int, OneShotRecord] | None = None
+    connection: sqlite3.Connection,
+    one_shots: dict[int, OneShotRecord],
+    tags: dict[int, list[str]],
 ) -> OneShotAnalyticsSource:
     rows = connection.execute(
         """
@@ -317,22 +345,11 @@ def _load_one_shot_source(
         ORDER BY p.id
         """
     ).fetchall()
-    records = []
-    for row in rows:
-        prediction_id = int(row["id"])
-        contract = select_supported_contract(connection, prediction_id)
-        assert contract is not None
-        record = (one_shots or {}).get(prediction_id) or read_one_shot(
-            connection, prediction_id, contract
-        )
-        tags = tuple(
-            str(tag[0])
-            for tag in connection.execute(
-                "SELECT t.display_name FROM tags AS t "
-                "JOIN prediction_tags AS pt ON pt.tag_id = t.id "
-                "WHERE pt.prediction_id = ? ORDER BY t.normalized_name, t.id",
-                (prediction_id,),
+    return OneShotAnalyticsSource(
+        tuple(
+            OneShotScoringRecord(
+                row["question"], one_shots[row["id"]], tuple(tags.get(row["id"], ()))
             )
+            for row in rows
         )
-        records.append(OneShotScoringRecord(str(row["question"]), record, tags))
-    return OneShotAnalyticsSource(tuple(records))
+    )

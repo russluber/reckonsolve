@@ -20,10 +20,10 @@ from .migrations import (
 from .search_index import (
     SearchIndexError,
     SearchIndexRepairRequiredError,
+    _rebuild_validated_index,
+    _refresh_validated_documents,
     check_search_index,
     initialize_search_index,
-    rebuild_search_index,
-    refresh_pending_search_documents,
     require_fts5,
 )
 from .upgrade import UpgradeReview, upgrade_with_recovery
@@ -53,6 +53,7 @@ class Database:
         self._connection: sqlite3.Connection | None = connection
         self._search_enabled = search_enabled
         self.migrations = tuple(migrations)
+        self._read_group: dict | None = None
 
     @classmethod
     def open(
@@ -86,7 +87,8 @@ class Database:
                     "SQLite foreign-key enforcement could not be enabled."
                 )
             connection.execute("PRAGMA busy_timeout = 5000")
-            if not allow_create:
+            protected_upgrade = any(m.version == 21 for m in migrations)
+            if not allow_create and not protected_upgrade:
                 # A configured/previously initialized location must never turn
                 # an empty or unrelated existing file into a new journal.
                 connection.execute("BEGIN")
@@ -99,15 +101,19 @@ class Database:
                     connection.execute("ROLLBACK")
             if any(migration.version >= 14 for migration in migrations):
                 require_fts5(connection)
-            if any(migration.version == 21 for migration in migrations):
+            if protected_upgrade:
                 upgrade_with_recovery(
-                    connection, database_path, migrations, confirm_upgrade
+                    connection,
+                    database_path,
+                    migrations,
+                    confirm_upgrade,
+                    allow_create=allow_create,
                 )
             else:
                 apply_migrations(connection, migrations)
-            if any(migration.version >= 16 for migration in migrations):
-                check_forecast_contract_integrity(connection)
             search_enabled = initialize_search_index(connection, migrations)
+            if not search_enabled and any(m.version >= 16 for m in migrations):
+                check_forecast_contract_integrity(connection)
         except BaseException:
             if connection is not None:
                 connection.close()
@@ -173,7 +179,7 @@ class Database:
             validate_current_archive(connection, self.migrations)
             if self._search_enabled:
                 try:
-                    refresh_pending_search_documents(connection)
+                    _refresh_validated_documents(connection)
                 except SearchIndexError:
                     raise
                 except sqlite3.Error as error:
@@ -188,12 +194,31 @@ class Database:
             raise
 
     @contextmanager
+    def read_group(self) -> Iterator[None]:
+        """Let cooperating repository readers share one checked read transaction."""
+        if self._read_group is not None:
+            yield
+            return
+        records = {}
+        with self.read_snapshot(one_shots=records):
+            self._read_group = records
+            try:
+                yield
+            finally:
+                self._read_group = None
+
+    @contextmanager
     def read_snapshot(
         self, *, one_shots: dict | None = None
     ) -> Iterator[sqlite3.Connection]:
         """Read one compatible snapshot without taking a writer reservation."""
         connection = self._require_connection()
-        if connection.in_transaction:
+        if self._read_group is not None and connection.in_transaction:
+            if one_shots is not None:
+                one_shots.update(self._read_group)
+            yield connection
+            return
+        if connection.in_transaction or self._read_group is not None:
             raise NestedTransactionError("Nested transactions are not supported.")
         was_query_only = connection.execute("PRAGMA query_only").fetchone()[0]
         connection.execute("PRAGMA query_only = ON")
@@ -235,7 +260,7 @@ class Database:
             return
         try:
             with self.transaction() as connection:
-                rebuild_search_index(connection)
+                _rebuild_validated_index(connection)
         except SearchIndexError:
             raise
         except sqlite3.Error as error:
@@ -318,3 +343,14 @@ class Database:
         if self._connection is None:
             raise DatabaseClosedError("The database is closed.")
         return self._connection
+
+
+def id_batches(
+    connection: sqlite3.Connection, ids: tuple[int, ...]
+) -> Iterator[tuple[int, ...]]:
+    # Leave one binding for the target tag or timestamp.
+    limit = max(
+        1, min(500, connection.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER) - 1)
+    )
+    for start in range(0, len(ids), limit):
+        yield ids[start : start + limit]

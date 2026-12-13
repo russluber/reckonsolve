@@ -545,7 +545,7 @@ class DataTransferRepository:
                 temporary_path.unlink()
 
     def _read_csv_contents(self) -> tuple[_CsvContents, ...]:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return tuple(
                 _CsvContents(
                     table=table,

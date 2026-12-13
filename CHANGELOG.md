@@ -12,6 +12,12 @@ All notable changes to Reckonsolve are documented here.
 
 The first journal open with this source preserves a verified recovery copy before upgrading a supported older journal. Update the desktop and CLI together. See [journal compatibility](docs/guides/user-guide.md#journal-compatibility).
 
+### Journal performance
+
+- Read settings, tags, forecasts, reports and CSV data without reserving SQLite's writer slot. Validate One-Shot histories in groups and reuse the results within each read.
+- Keep desktop Detail and CLI `show` consistent when another process saves a correction. CLI `list` and `search` reuse their results for attention labels.
+- Filter Tag Manager locally as you type and refresh stale selections before confirming a change.
+
 ### Documentation
 
 - Make setup, forecast entry, recovery, and CLI workflows easier to find while retaining the worked scoring and calibration examples.

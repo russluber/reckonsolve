@@ -219,7 +219,7 @@ def test_effective_corrections_count_once_times_are_documentary_and_reads_do_not
     finally:
         connection.set_trace_callback(None)
     assert connection.total_changes == changes
-    assert sum(sql == "BEGIN IMMEDIATE" for sql in trace) == 1
+    assert [sql for sql in trace if sql.startswith("BEGIN")] == ["BEGIN"]
     assert sum(sql == "COMMIT" for sql in trace) == 1
 
 

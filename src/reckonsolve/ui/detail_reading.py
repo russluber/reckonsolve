@@ -374,7 +374,7 @@ def reading_refresh(method):
     """Fresh visits collapse detail; an ongoing task retains consultation state."""
 
     @wraps(method)
-    def refresh(screen, prediction):
+    def refresh(screen, prediction, *args, **kwargs):
         workspace = screen.workspace
         keep = workspace.editor is not None
         groups = (
@@ -399,7 +399,7 @@ def reading_refresh(method):
             pane.verticalScrollBar().value()
             for pane in (workspace.timeline, workspace.overview)
         ]
-        result = method(screen, prediction)
+        result = method(screen, prediction, *args, **kwargs)
         for body in (workspace.timeline_body, workspace.overview_body):
             reading_typography(body)
         if workspace.overview_heading is not None:

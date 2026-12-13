@@ -5,47 +5,28 @@ from datetime import date
 
 from reckonsolve.clock import parse_utc
 from reckonsolve.domain.browser import PredictionBrowserItem
-
-from .forecast_contracts import select_forecast_contract
-from .one_shot_facts import read_one_shot
+from reckonsolve.domain.one_shot import OneShotRecord
 
 
 def read_archive(
-    connection: sqlite3.Connection, *, one_shots: dict | None = None
+    connection: sqlite3.Connection,
+    *,
+    one_shots: dict[int, OneShotRecord],
+    tags_by_prediction: dict[int, list[str]],
 ) -> tuple[PredictionBrowserItem, ...]:
-    if (
-        connection.execute(
-            "SELECT 1 FROM sqlite_schema WHERE name = 'one_shot_forecast_times'"
-        ).fetchone()
-        is None
-    ):
+    if not one_shots:
         return ()
     result = []
-    for row in connection.execute("""SELECT p.* FROM predictions p
-        JOIN one_shot_forecast_times t ON t.prediction_id = p.id ORDER BY p.id""").fetchall():
+    for row in connection.execute("""SELECT p.*, i.invalidated_at, s.id AS skipped
+        FROM predictions p
+        JOIN one_shot_forecast_times t ON t.prediction_id = p.id
+        LEFT JOIN prediction_invalidations i ON i.prediction_id = p.id
+        LEFT JOIN postmortem_completions s ON s.prediction_id = p.id
+        ORDER BY p.id"""):
         identifier = row["id"]
-        contract = select_forecast_contract(connection, identifier)
-        record = (
-            one_shots[identifier]
-            if one_shots is not None and identifier in one_shots
-            else read_one_shot(connection, identifier, contract)
-        )
-        invalid = connection.execute(
-            "SELECT invalidated_at FROM prediction_invalidations WHERE prediction_id = ?",
-            (identifier,),
-        ).fetchone()
-        skipped = connection.execute(
-            "SELECT 1 FROM postmortem_completions WHERE prediction_id = ?",
-            (identifier,),
-        ).fetchone()
-        tags = tuple(
-            r[0]
-            for r in connection.execute(
-                """SELECT t.display_name FROM tags t
-            JOIN prediction_tags p ON p.tag_id = t.id WHERE p.prediction_id = ? ORDER BY t.normalized_name, t.id""",
-                (identifier,),
-            )
-        )
+        record = one_shots[identifier]
+        contract = record.contract
+        tags = tuple(tags_by_prediction.get(identifier, ()))
         result.append(
             PredictionBrowserItem(
                 prediction_id=identifier,
@@ -58,10 +39,12 @@ def read_archive(
                 if row["expected_resolution"]
                 else None,
                 terminal_decision_at=record.answer_recorded_at
-                or (parse_utc(invalid[0]) if invalid else None),
+                or (
+                    parse_utc(row["invalidated_at"]) if row["invalidated_at"] else None
+                ),
                 needs_postmortem=record.answer_recorded_at is not None
                 and not record.effective.postmortem
-                and skipped is None,
+                and row["skipped"] is None,
                 tags=tags,
                 prediction_type=contract.prediction_type,
                 forecast_contract=contract,

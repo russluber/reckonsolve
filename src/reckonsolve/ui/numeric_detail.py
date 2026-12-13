@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from reckonsolve.analytics.quantiles import QuantileScorecard
+from reckonsolve.application.detail import DetailSections, require_section
 from reckonsolve.application.errors import ApplicationError
 from reckonsolve.application.reflection import save_postmortem
 from reckonsolve.domain.predictions import (
@@ -847,7 +848,11 @@ class NumericPredictionDetailScreen(QWidget):
         _focus_search_widget(self.scroll_area, target)
 
     @reading_refresh
-    def show_prediction(self, prediction: NumericPredictionSnapshot | None) -> None:
+    def show_prediction(
+        self,
+        prediction: NumericPredictionSnapshot | None,
+        sections: DetailSections | None = None,
+    ) -> None:
         """Present one Numeric Prediction or the honest empty state."""
 
         self.skip_postmortem_button.set_context(None)
@@ -936,31 +941,35 @@ class NumericPredictionDetailScreen(QWidget):
         self.delete_button.setEnabled(
             prediction.status is PredictionStatus.OPEN and prediction.deletion_allowed
         )
-        self._show_terminal_information(prediction)
+        if sections is None:
+            sections = self._operations.get_detail_sections(prediction)
+        self._show_terminal_information(prediction, sections)
         self._sync_reading_actions(prediction)
         self.empty_state.setHidden(True)
         self.detail_content.setHidden(False)
-        self._load_history(prediction.prediction_id)
-        self._load_timeline(prediction.prediction_id)
-        self._load_definition_history(prediction.prediction_id)
+        self._load_history(prediction.prediction_id, sections)
+        self._load_timeline(prediction.prediction_id, sections)
+        self._load_definition_history(prediction.prediction_id, sections)
 
     def refresh(self) -> None:
         """Reload the presented Numeric Prediction without hiding prior data on error."""
 
         try:
-            prediction = (
-                self._operations.get_latest_numeric_prediction()
-                if self._prediction is None
-                else self._operations.get_numeric_prediction(
-                    self._prediction.prediction_id
+            with self._operations.read_session():
+                prediction = (
+                    self._operations.get_latest_numeric_prediction()
+                    if self._prediction is None
+                    else self._operations.get_numeric_prediction(
+                        self._prediction.prediction_id
+                    )
                 )
-            )
+                sections = self._operations.get_detail_sections(prediction)
         except ApplicationError as error:
             self._show_error(
                 f"Numeric Prediction Detail could not be refreshed. {error}"
             )
             return
-        self.show_prediction(prediction)
+        self.show_prediction(prediction, sections)
 
     def _show_optional_metadata(self, prediction: NumericPredictionSnapshot) -> None:
         self.forecast_deadline.setText(
@@ -989,6 +998,7 @@ class NumericPredictionDetailScreen(QWidget):
     def _show_terminal_information(
         self,
         prediction: NumericPredictionSnapshot,
+        sections: DetailSections | None,
     ) -> None:
         self.quantile_scorecard.hide()
         self._quantile_score = None
@@ -1001,8 +1011,12 @@ class NumericPredictionDetailScreen(QWidget):
             self.quantile_scorecard.setHidden(True)
         else:
             try:
-                history = self._operations.get_numeric_resolution_history(
-                    prediction.prediction_id
+                history = (
+                    require_section(sections.resolution)
+                    if sections
+                    else self._operations.get_numeric_resolution_history(
+                        prediction.prediction_id
+                    )
                 )
             except ApplicationError as error:
                 effective = resolution
@@ -1053,7 +1067,7 @@ class NumericPredictionDetailScreen(QWidget):
             )
             self.postmortem_completion.setHidden(completion is None)
             self.resolution_section.setHidden(False)
-            self._show_scorecard(prediction.prediction_id)
+            self._show_scorecard(prediction.prediction_id, sections)
         invalidation = prediction.invalidation
         if invalidation is None:
             self._invalidation_history = None
@@ -1062,8 +1076,12 @@ class NumericPredictionDetailScreen(QWidget):
             self.invalidation_section.setHidden(True)
         else:
             try:
-                invalidation_history = self._operations.get_invalidation_history(
-                    prediction.prediction_id
+                invalidation_history = (
+                    require_section(sections.invalidation)
+                    if sections
+                    else self._operations.get_invalidation_history(
+                        prediction.prediction_id
+                    )
                 )
             except ApplicationError as error:
                 effective_invalidation = invalidation
@@ -1090,9 +1108,15 @@ class NumericPredictionDetailScreen(QWidget):
             self.invalidation_reason.setHidden(not effective_invalidation.reason)
             self.invalidation_section.setHidden(False)
 
-    def _show_scorecard(self, prediction_id: int) -> None:
+    def _show_scorecard(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         try:
-            scorecard = self._operations.get_prediction_scorecard(prediction_id)
+            scorecard = (
+                require_section(sections.scorecard)
+                if sections
+                else self._operations.get_prediction_scorecard(prediction_id)
+            )
         except ApplicationError as error:
             self.quantile_scorecard.setHidden(True)
             self._show_error(f"Scorecard is unavailable. {error}")
@@ -1113,9 +1137,15 @@ class NumericPredictionDetailScreen(QWidget):
         self.detail_error.clear()
         self.detail_error.setHidden(True)
 
-    def _load_history(self, prediction_id: int) -> None:
+    def _load_history(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         try:
-            revisions = self._operations.list_numeric_forecast_revisions(prediction_id)
+            revisions = (
+                require_section(sections.revisions)
+                if sections
+                else self._operations.list_numeric_forecast_revisions(prediction_id)
+            )
         except ApplicationError as error:
             self.history_error.setText(
                 f"Numeric interval history is unavailable. {error}"
@@ -1146,9 +1176,15 @@ class NumericPredictionDetailScreen(QWidget):
         )
         self.history_error.setHidden(True)
 
-    def _load_timeline(self, prediction_id: int) -> None:
+    def _load_timeline(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         try:
-            events = self._operations.list_numeric_timeline(prediction_id)
+            events = (
+                require_section(sections.timeline)
+                if sections
+                else self._operations.list_numeric_timeline(prediction_id)
+            )
         except ApplicationError as error:
             self.timeline_error.setText(f"Numeric timeline is unavailable. {error}")
             self.timeline_error.setHidden(False)
@@ -1290,9 +1326,15 @@ class NumericPredictionDetailScreen(QWidget):
             frame.add_action(button)
         return frame
 
-    def _load_definition_history(self, prediction_id: int) -> None:
+    def _load_definition_history(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         try:
-            changes = self._operations.list_definition_changes(prediction_id)
+            changes = (
+                require_section(sections.definitions)
+                if sections
+                else self._operations.list_definition_changes(prediction_id)
+            )
         except ApplicationError as error:
             self.definition_history.setHidden(True)
             self.metadata_empty.setText("Definition history is unavailable.")

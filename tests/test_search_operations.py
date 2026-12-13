@@ -452,20 +452,26 @@ def test_index_updates_survive_restart_and_sequential_independent_connections(
     reopened.close()
 
 
-def test_independent_write_lock_produces_a_bounded_retryable_search_error(
+def test_search_reads_under_a_reserved_lock_and_reports_an_exclusive_lock(
     tmp_path,
 ) -> None:
     path = tmp_path / "reckonsolve.sqlite3"
     first = Database.open(path)
     second = Database.open(path)
-    create_binary(_operations(first), "Will the busy search retry?", 50)
+    created = create_binary(_operations(first), "Will the busy search retry?", 50)
     with second.transaction() as connection:
         connection.execute("PRAGMA busy_timeout = 1")
 
     with first.transaction() as connection:
-        connection.execute("SELECT 1")
+        assert _matching_ids(_operations(second).search_predictions("retry")) == [
+            created.prediction_id
+        ]
+    connection.execute("BEGIN EXCLUSIVE")
+    try:
         with pytest.raises(SearchUnavailableError, match="busy"):
             _operations(second).search_predictions("retry")
+    finally:
+        connection.execute("ROLLBACK")
 
     first.close()
     second.close()
@@ -504,7 +510,7 @@ def test_index_refresh_failure_rolls_back_the_canonical_write(
 
     with monkeypatch.context() as context:
         context.setattr(
-            "reckonsolve.data.database.refresh_pending_search_documents",
+            "reckonsolve.data.database._refresh_validated_documents",
             fail_refresh,
         )
         with pytest.raises(SearchIndexRepairRequiredError):

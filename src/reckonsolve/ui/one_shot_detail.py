@@ -857,6 +857,10 @@ class OneShotDetailScreen(QWidget):
             and self._prediction.postmortem_completion is None
         )
 
+    @property
+    def prediction_id(self) -> int | None:
+        return None if self._prediction is None else self._prediction.prediction_id
+
     def refresh(self) -> None:
         if self._prediction is not None:
             try:

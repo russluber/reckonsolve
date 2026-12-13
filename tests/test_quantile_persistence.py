@@ -405,9 +405,7 @@ def test_search_projection_failure_rolls_back_quantile_creation_and_revision(
         raise SearchIndexError("forced projection failure")
 
     with monkeypatch.context() as patch:
-        patch.setattr(
-            "reckonsolve.data.database.refresh_pending_search_documents", fail
-        )
+        patch.setattr("reckonsolve.data.database._refresh_validated_documents", fail)
         for action in (
             lambda: repo.create_prediction(new()),
             lambda: repo.append_revision(

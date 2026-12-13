@@ -124,7 +124,7 @@ def test_storage_failure_does_not_infer_deleted_tag_or_broaden_scope(
 ):
     _, operations = performance_archive
 
-    def fail():
+    def fail(**_scope):
         raise DatabaseError("Read failed")
 
     monkeypatch.setattr(

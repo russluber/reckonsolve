@@ -985,6 +985,14 @@ class FakePredictionOperations:
             )
         )
 
+    def read_session(self):
+        from contextlib import nullcontext
+
+        return nullcontext()
+
+    def get_detail_sections(self, prediction):
+        return None
+
     def get_prediction_for_navigation(
         self,
         prediction_id: int,

@@ -17,8 +17,18 @@ class NumericPredictionRepository:
     def __init__(self, database: Database) -> None:
         self._database = database
 
+    def contains(self, prediction_id: int) -> bool:
+        with self._database.read_snapshot() as connection:
+            return (
+                connection.execute(
+                    "SELECT 1 FROM prediction_forecast_contracts WHERE prediction_id = ? AND forecast_model = 'numeric-quantiles-5-v2'",
+                    (prediction_id,),
+                ).fetchone()
+                is not None
+            )
+
     def get_prediction(self, prediction_id: int) -> NumericPrediction | None:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             exists = connection.execute(
                 "SELECT 1 FROM predictions WHERE id = ? AND prediction_type = 'numeric' AND id IN (SELECT prediction_id FROM prediction_forecast_contracts WHERE forecast_model = 'numeric-quantiles-5-v2')",
                 (prediction_id,),
@@ -30,5 +40,5 @@ class NumericPredictionRepository:
             )
 
     def get_latest_prediction(self) -> NumericPrediction | None:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return read_latest_prediction(connection)

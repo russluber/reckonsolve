@@ -12,7 +12,7 @@ from reckonsolve.domain.forecast_contracts import (
 )
 from reckonsolve.domain.predictions import PredictionType
 
-from .one_shot_facts import read_one_shot
+from .one_shot_facts import one_shot_rows, replay_one_shot
 
 
 class ForecastContractIntegrityError(RuntimeError):
@@ -185,22 +185,21 @@ def check_forecast_contract_integrity(
             raise ForecastContractIntegrityError(
                 f"Prediction {stray[0]} has One-Shot facts with an inconsistent contract."
             )
-        for (identifier,) in connection.execute(
-            "SELECT prediction_id FROM prediction_forecast_contracts WHERE forecast_model IN "
-            "('binary-one-shot-v1', 'numeric-one-shot-5-v1')"
-        ).fetchall():
-            try:
-                record = read_one_shot(
-                    connection,
-                    identifier,
-                    select_forecast_contract(connection, identifier),
-                )
+        try:
+            for rows in one_shot_rows(connection):
+                parent = rows[0]
+                try:
+                    record = replay_one_shot(_map_forecast_contract(parent), *rows)
+                except (ValueError, TypeError, IndexError) as error:
+                    raise ForecastContractIntegrityError(
+                        f"Prediction {parent['prediction_id']} has inconsistent One-Shot history."
+                    ) from error
                 if one_shots is not None:
-                    one_shots[identifier] = record
-            except (ValueError, TypeError, IndexError) as error:
-                raise ForecastContractIntegrityError(
-                    f"Prediction {identifier} has inconsistent One-Shot history."
-                ) from error
+                    one_shots[record.prediction_id] = record
+        except ValueError as error:
+            raise ForecastContractIntegrityError(
+                "Unmatched One-Shot history."
+            ) from error
 
 
 def select_forecast_contract(
@@ -225,6 +224,22 @@ def select_forecast_contract(
     ).fetchone()
     if row is None:
         raise ForecastContractIntegrityError("Prediction does not exist.")
+    return _map_forecast_contract(row)
+
+
+def map_stored_contract(row: sqlite3.Row) -> ForecastContract:
+    """Map the four identity columns selected alongside an archive row."""
+    return _map_forecast_contract(
+        (
+            row["prediction_type"],
+            row["forecast_model"],
+            row["scoring_contract"],
+            row["forecast_deadline_at"],
+        )
+    )
+
+
+def _map_forecast_contract(row: sqlite3.Row | tuple) -> ForecastContract:
     if row[1] is None or row[2] is None:
         raise ForecastContractIntegrityError(
             "Prediction has no durable forecast-model identity."

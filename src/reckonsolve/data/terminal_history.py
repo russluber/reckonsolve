@@ -31,7 +31,7 @@ from reckonsolve.domain.predictions import (
 )
 from reckonsolve.domain.quantiles import NumericValueConstraint, QuantileDefinition
 
-from .database import Database
+from .database import Database, id_batches
 from .forecast_contracts import (
     binary_corrections_relation,
     numeric_corrections_relation,
@@ -95,21 +95,21 @@ class TerminalHistoryRepository:
         self,
         prediction_id: int,
     ) -> BinaryResolutionHistory | None:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _select_binary_resolution_history(connection, prediction_id)
 
     def get_numeric_resolution_history(
         self,
         prediction_id: int,
     ) -> NumericResolutionHistory | None:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _select_numeric_resolution_history(connection, prediction_id)
 
     def get_invalidation_history(
         self,
         prediction_id: int,
     ) -> InvalidationHistory | None:
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _select_invalidation_history(connection, prediction_id)
 
     def append_binary_resolution_correction(
@@ -398,14 +398,28 @@ def _select_binary_resolution_history(
         is None
     ):
         return None
-    contract = select_supported_contract(connection, prediction_id)
-    exact_time_column = (
-        "resolution.effective_resolution_at" if contract is not None else "NULL"
-    )
-    original_row = connection.execute(
-        f"""
-        SELECT
-            {exact_time_column} AS effective_resolution_at,
+    select_supported_contract(connection, prediction_id)
+    return read_binary_histories(connection, (prediction_id,)).get(prediction_id)
+
+
+def read_binary_histories(
+    connection: sqlite3.Connection, prediction_ids: tuple[int, ...]
+) -> dict[int, BinaryResolutionHistory]:
+    histories = {}
+    for batch in id_batches(connection, prediction_ids):
+        placeholders = ", ".join("?" for _ in batch)
+        corrections: dict[int, list[sqlite3.Row]] = {}
+        for row in connection.execute(
+            f"""SELECT * FROM binary_trajectory_resolution_corrections
+                WHERE resolution_id IN (SELECT id FROM resolutions WHERE prediction_id IN ({placeholders}))
+                ORDER BY resolution_id, sequence""",
+            batch,
+        ):
+            corrections.setdefault(row["resolution_id"], []).append(row)
+        for row in connection.execute(
+            f"""
+        SELECT completion.id AS completion_id, completion.completed_at,
+            resolution.effective_resolution_at AS effective_resolution_at,
             resolution.id AS resolution_id,
             resolution.prediction_id,
             resolution.outcome,
@@ -423,12 +437,20 @@ def _select_binary_resolution_history(
         JOIN forecast_revisions AS revision
             ON revision.prediction_id = resolution.prediction_id
             AND revision.id = resolution.scoring_revision_id
-        WHERE resolution.prediction_id = ?
+        LEFT JOIN postmortem_completions completion ON completion.prediction_id = resolution.prediction_id
+        WHERE resolution.prediction_id IN ({placeholders})
         """,
-        (prediction_id,),
-    ).fetchone()
-    if original_row is None:
-        return None
+            batch,
+        ):
+            histories[row["prediction_id"]] = _map_binary_history(
+                row, corrections.get(row["resolution_id"], [])
+            )
+    return histories
+
+
+def _map_binary_history(
+    original_row: sqlite3.Row, rows: list[sqlite3.Row]
+) -> BinaryResolutionHistory:
     original = Resolution(
         resolution_id=int(original_row["resolution_id"]),
         prediction_id=int(original_row["prediction_id"]),
@@ -445,24 +467,11 @@ def _select_binary_resolution_history(
             else parse_utc(original_row["effective_resolution_at"])
         ),
     )
-    table = "binary_trajectory_resolution_corrections"
-    rows = connection.execute(
-        f"""
-        SELECT *
-        FROM {table}
-        WHERE resolution_id = ?
-        ORDER BY sequence
-        """,
-        (original.resolution_id,),
-    ).fetchall()
     corrections = tuple(_map_binary_correction(row) for row in rows)
     return BinaryResolutionHistory(
         original=original,
         corrections=corrections,
-        postmortem_completion=_select_postmortem_completion(
-            connection,
-            prediction_id,
-        ),
+        postmortem_completion=_map_completion(original_row),
     )
 
 
@@ -470,21 +479,33 @@ def _select_numeric_resolution_history(
     connection: sqlite3.Connection,
     prediction_id: int,
 ) -> NumericResolutionHistory | None:
-    contract = select_supported_contract(connection, prediction_id)
-    revision_table = "numeric_quantile_revisions"
-    anchor = "quantile_revision_id"
-    exact_time_column = (
-        "resolution.effective_resolution_at" if contract is not None else "NULL"
-    )
-    original_row = connection.execute(
-        f"""
-        SELECT
+    select_supported_contract(connection, prediction_id)
+    return read_numeric_histories(connection, (prediction_id,)).get(prediction_id)
+
+
+def read_numeric_histories(
+    connection: sqlite3.Connection, prediction_ids: tuple[int, ...]
+) -> dict[int, NumericResolutionHistory]:
+    histories = {}
+    for batch in id_batches(connection, prediction_ids):
+        placeholders = ", ".join("?" for _ in batch)
+        corrections: dict[int, list[sqlite3.Row]] = {}
+        for row in connection.execute(
+            f"""SELECT * FROM numeric_quantile_resolution_corrections
+                WHERE numeric_resolution_id IN (SELECT id FROM numeric_resolutions WHERE prediction_id IN ({placeholders}))
+                ORDER BY numeric_resolution_id, sequence""",
+            batch,
+        ):
+            corrections.setdefault(row["numeric_resolution_id"], []).append(row)
+        for row in connection.execute(
+            f"""
+        SELECT completion.id AS completion_id, completion.completed_at,
             resolution.id AS resolution_id,
             resolution.prediction_id,
             resolution.actual_scaled,
             resolution.resolved_at,
-            resolution.{anchor} AS scoring_revision_id,
-            {exact_time_column} AS effective_resolution_at,
+            resolution.quantile_revision_id AS scoring_revision_id,
+            resolution.effective_resolution_at AS effective_resolution_at,
             resolution.resolution_notes,
             resolution.postmortem,
             revision.sequence AS scoring_revision_sequence,
@@ -494,15 +515,23 @@ def _select_numeric_resolution_history(
             ON prediction.id = resolution.prediction_id
             AND prediction.prediction_type = 'numeric'
             AND prediction.status = 'resolved'
-        JOIN {revision_table} AS revision
+        JOIN numeric_quantile_revisions AS revision
             ON revision.prediction_id = resolution.prediction_id
-            AND revision.id = resolution.{anchor}
-        WHERE resolution.prediction_id = ?
+            AND revision.id = resolution.quantile_revision_id
+        LEFT JOIN postmortem_completions completion ON completion.prediction_id = resolution.prediction_id
+        WHERE resolution.prediction_id IN ({placeholders})
         """,
-        (prediction_id,),
-    ).fetchone()
-    if original_row is None:
-        return None
+            batch,
+        ):
+            histories[row["prediction_id"]] = _map_numeric_history(
+                row, corrections.get(row["resolution_id"], [])
+            )
+    return histories
+
+
+def _map_numeric_history(
+    original_row: sqlite3.Row, rows: list[sqlite3.Row]
+) -> NumericResolutionHistory:
     decimal_places = int(original_row["numeric_precision"])
     original = NumericResolution(
         resolution_id=int(original_row["resolution_id"]),
@@ -518,24 +547,11 @@ def _select_numeric_resolution_history(
         postmortem=_optional_string(original_row["postmortem"]),
         effective_resolution_at=parse_utc(original_row["effective_resolution_at"]),
     )
-    correction_table = "numeric_quantile_resolution_corrections"
-    rows = connection.execute(
-        f"""
-        SELECT *
-        FROM {correction_table}
-        WHERE numeric_resolution_id = ?
-        ORDER BY sequence
-        """,
-        (original.resolution_id,),
-    ).fetchall()
     corrections = tuple(_map_numeric_correction(row, decimal_places) for row in rows)
     return NumericResolutionHistory(
         original=original,
         corrections=corrections,
-        postmortem_completion=_select_postmortem_completion(
-            connection,
-            prediction_id,
-        ),
+        postmortem_completion=_map_completion(original_row),
     )
 
 
@@ -675,22 +691,11 @@ def _map_invalidation_correction(
     )
 
 
-def _select_postmortem_completion(
-    connection: sqlite3.Connection,
-    prediction_id: int,
-) -> PostmortemCompletion | None:
-    row = connection.execute(
-        """
-        SELECT id, prediction_id, completed_at
-        FROM postmortem_completions
-        WHERE prediction_id = ?
-        """,
-        (prediction_id,),
-    ).fetchone()
-    if row is None:
+def _map_completion(row: sqlite3.Row) -> PostmortemCompletion | None:
+    if row["completion_id"] is None:
         return None
     return PostmortemCompletion(
-        completion_id=int(row["id"]),
+        completion_id=int(row["completion_id"]),
         prediction_id=int(row["prediction_id"]),
         completed_at=parse_utc(str(row["completed_at"])),
     )

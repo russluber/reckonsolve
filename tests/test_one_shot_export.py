@@ -78,7 +78,7 @@ def test_mixed_export_replays_later_answers_and_corrected_exact_values(tmp_path)
         destination = tmp_path / "mixed.zip"
         ops.export_csv_bundle(destination)
         database._require_connection().set_trace_callback(None)
-        assert sum(sql == "BEGIN IMMEDIATE" for sql in trace) == 1
+        assert [sql for sql in trace if sql.startswith("BEGIN")] == ["BEGIN"]
         assert canonical_snapshot(database._require_connection()) == before
         with ZipFile(destination) as archive:
             assert tuple(archive.namelist()) == EXPORT_ARCHIVE_NAMES

@@ -1,8 +1,10 @@
 """One-Shot row mapping and validated replay, without transaction ownership."""
 
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime
+from itertools import groupby
 
 from reckonsolve.clock import parse_utc
 from reckonsolve.domain.forecast_contracts import ForecastContract
@@ -102,29 +104,99 @@ def _values(row: sqlite3.Row, precision: int | None, prefix: str = "") -> OneSho
     )
 
 
+def _rows(connection: sqlite3.Connection, sql: str, params: tuple) -> sqlite3.Cursor:
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    return cursor.execute(sql, params)
+
+
+def one_shot_rows(
+    connection: sqlite3.Connection, prediction_id: int | None = None
+) -> Iterator[
+    tuple[sqlite3.Row, sqlite3.Row | None, sqlite3.Row | None, tuple[sqlite3.Row, ...]]
+]:
+    """Stream one owner at a time. Corrections never multiply the two snapshots."""
+    params = () if prediction_id is None else (prediction_id,)
+    parents = _rows(
+        connection,
+        """
+        SELECT p.prediction_type, c.forecast_model, c.scoring_contract,
+               c.forecast_deadline_at, c.prediction_id, p.numeric_precision,
+               p.numeric_unit, p.created_at, p.status, p.metadata_version,
+               d.value_constraint,
+               CASE WHEN p.numeric_precision IS NULL THEN r.resolved_at
+                    ELSE n.resolved_at END AS answered_at
+        FROM prediction_forecast_contracts c
+        LEFT JOIN predictions p ON p.id = c.prediction_id
+        LEFT JOIN numeric_quantile_definitions d ON d.prediction_id = c.prediction_id
+        LEFT JOIN resolutions r ON r.prediction_id = c.prediction_id
+        LEFT JOIN numeric_resolutions n ON n.prediction_id = c.prediction_id
+        WHERE c.forecast_model IN ('binary-one-shot-v1', 'numeric-one-shot-5-v1')
+        """
+        + (" AND c.prediction_id = ?" if params else "")
+        + " ORDER BY c.prediction_id",
+        params,
+    )
+    order = (" WHERE prediction_id = ?" if params else "") + " ORDER BY prediction_id"
+    originals = _rows(
+        connection, "SELECT * FROM one_shot_original_facts" + order, params
+    )
+    effective = _rows(
+        connection, "SELECT * FROM one_shot_effective_facts" + order, params
+    )
+    corrections = groupby(
+        _rows(
+            connection,
+            "SELECT * FROM one_shot_corrections" + order + ", sequence",
+            params,
+        ),
+        key=lambda row: row["prediction_id"],
+    )
+    owner, rows = next(corrections, (None, ()))
+    for parent in parents:
+        identifier = parent["prediction_id"]
+        history = ()
+        if owner == identifier:
+            history = tuple(rows)
+            owner, rows = next(corrections, (None, ()))
+        yield parent, next(originals, None), next(effective, None), history
+    if (
+        owner is not None
+        or next(originals, None) is not None
+        or next(effective, None) is not None
+    ):
+        raise ValueError("Unmatched One-Shot facts.")
+
+
 def read_one_shot(
     connection: sqlite3.Connection, prediction_id: int, contract: ForecastContract
 ) -> OneShotRecord:
-    connection = connection.cursor()
-    connection.row_factory = sqlite3.Row
-    parent = connection.execute(
-        "SELECT * FROM predictions WHERE id = ?", (prediction_id,)
-    ).fetchone()
+    (rows,) = one_shot_rows(connection, prediction_id)
+    return replay_one_shot(contract, *rows)
+
+
+def replay_one_shot(
+    contract: ForecastContract,
+    parent: sqlite3.Row,
+    original_row: sqlite3.Row | None,
+    effective_row: sqlite3.Row | None,
+    correction_rows: tuple[sqlite3.Row, ...],
+) -> OneShotRecord:
+    prediction_id = parent["prediction_id"]
     precision = parent["numeric_precision"]
     definition = None
     if precision is not None:
-        row = connection.execute(
-            "SELECT value_constraint FROM numeric_quantile_definitions WHERE prediction_id = ?",
-            (prediction_id,),
-        ).fetchone()
         definition = QuantileDefinition(
-            parent["numeric_unit"], precision, NumericValueConstraint(row[0])
+            parent["numeric_unit"],
+            precision,
+            NumericValueConstraint(parent["value_constraint"]),
         )
-    original_row = connection.execute(
-        "SELECT * FROM one_shot_original_facts WHERE prediction_id = ?",
-        (prediction_id,),
-    ).fetchone()
-    if original_row is None:
+    if (
+        original_row is None
+        or original_row["prediction_id"] != prediction_id
+        or effective_row is None
+        or effective_row["prediction_id"] != prediction_id
+    ):
         raise ValueError("A complete One-Shot original forecast is required.")
     original = _values(original_row, precision)
     original.validate_contract(contract, definition)
@@ -140,25 +212,13 @@ def read_one_shot(
             if "source_action" in row.keys()  # noqa: SIM118 - sqlite3.Row membership tests values.
             else OneShotSourceAction.TRANSCRIPTION,
         )
-        for row in connection.execute(
-            "SELECT * FROM one_shot_corrections WHERE prediction_id = ? ORDER BY sequence",
-            (prediction_id,),
-        )
+        for row in correction_rows
     )
-    effective = _values(
-        connection.execute(
-            "SELECT * FROM one_shot_effective_facts WHERE prediction_id = ?",
-            (prediction_id,),
-        ).fetchone(),
-        precision,
-    )
+    effective = _values(effective_row, precision)
     effective.validate_contract(contract, definition)
-    table = "resolutions" if precision is None else "numeric_resolutions"
-    answer_row = connection.execute(
-        f"SELECT resolved_at FROM {table} WHERE prediction_id = ?", (prediction_id,)
-    ).fetchone()
     recorded = parse_utc(parent["created_at"])
-    answered = None if answer_row is None else parse_utc(answer_row[0])
+    answer_time = parent["answered_at"]
+    answered = None if answer_time is None else parse_utc(answer_time)
     # Replay independently of the SQL effective projection to detect malformed
     # imported/tampered chains before they can be scored or copied by backup.
     current = replace(

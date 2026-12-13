@@ -143,8 +143,12 @@ def summarize_quantile_analytics(
         Proportion(sum(g == 0 for g in gains), len(gains)),
         Proportion(sum(g < 0 for g in gains), len(gains)),
         len(scored) - len(revised),
-        tuple(tags[key] for key in sorted(tags)),
-        tuple(sorted({r.definition.unit for r in source.records})),
+        source.available_tags
+        if source.available_tags is not None
+        else tuple(tags[key] for key in sorted(tags)),
+        source.available_units
+        if source.available_units is not None
+        else tuple(sorted({r.definition.unit for r in source.records})),
     )
 
 

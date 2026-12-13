@@ -17,7 +17,7 @@ class SettingsRepository:
     def get_stale_threshold_days(self) -> int:
         """Return the persisted Needs Attention threshold."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             row = connection.execute(
                 """
                 SELECT stale_threshold_days
@@ -48,7 +48,7 @@ class SettingsRepository:
     def get_last_successful_backup_at(self) -> datetime | None:
         """Return the persisted successful-backup instant, when one exists."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             row = connection.execute(
                 """
                 SELECT last_successful_backup_at

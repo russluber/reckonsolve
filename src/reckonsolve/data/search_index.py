@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from collections.abc import Iterable, Sequence
 
 from reckonsolve.clock import format_utc, parse_utc
@@ -77,9 +78,9 @@ def initialize_search_index(
             or int(state[0]) != SEARCH_PROJECTION_VERSION
             or int(state[1]) != _search_document_count(connection)
         ):
-            rebuild_search_index(connection)
+            _rebuild_validated_index(connection)
         else:
-            refresh_pending_search_documents(connection)
+            _refresh_validated_documents(connection)
         try:
             check_search_index(connection)
         except SearchIndexRepairRequiredError:
@@ -87,7 +88,7 @@ def initialize_search_index(
             # equal-sized but incorrect projection. Canonical history is
             # authoritative, so restart/recovery repairs that case before
             # an apparently successful search can return false emptiness.
-            rebuild_search_index(connection)
+            _rebuild_validated_index(connection)
             check_search_index(connection)
         connection.execute("COMMIT")
     except BaseException as error:
@@ -107,6 +108,11 @@ def refresh_pending_search_documents(connection: sqlite3.Connection) -> None:
     """Replace all dirty Prediction projections inside the caller's transaction."""
 
     check_forecast_contract_integrity(connection)
+    _refresh_validated_documents(connection)
+
+
+def _refresh_validated_documents(connection: sqlite3.Connection) -> None:
+    """Called only after admission in the same write transaction."""
     rows = connection.execute(
         "SELECT prediction_id FROM search_dirty_predictions ORDER BY prediction_id"
     ).fetchall()
@@ -127,6 +133,10 @@ def rebuild_search_index(connection: sqlite3.Connection) -> None:
     """Discard and deterministically reproduce every derived document."""
 
     check_forecast_contract_integrity(connection)
+    _rebuild_validated_index(connection)
+
+
+def _rebuild_validated_index(connection: sqlite3.Connection) -> None:
     connection.execute("DELETE FROM prediction_search")
     prediction_rows = connection.execute(
         "SELECT id FROM predictions ORDER BY id"
@@ -190,39 +200,35 @@ def check_search_index(
 
     if not verify_projection:
         return
-    expected: list[tuple[object, ...]] = []
-    for row in connection.execute("SELECT id FROM predictions ORDER BY id").fetchall():
-        expected.extend(
+    # Compare multisets per owner. Only a single Prediction's expected
+    # documents need to survive in Python, including duplicate counts.
+    actual = iter(
+        connection.execute("""
+        SELECT prediction_id, source_kind, source_record_id, source_version_id,
+               source_sequence, occurred_at, is_superseded, body
+        FROM prediction_search ORDER BY CAST(prediction_id AS INTEGER)
+    """)
+    )
+    row = next(actual, None)
+    for (identifier,) in connection.execute("SELECT id FROM predictions ORDER BY id"):
+        expected = Counter(
             _document_comparison_key(document)
-            for document in project_prediction_documents(connection, int(row[0]))
+            for document in project_prediction_documents(connection, identifier)
         )
-    actual = [
-        (
-            int(row["prediction_id"]),
-            str(row["source_kind"]),
-            int(row["source_record_id"]),
-            None if row["source_version_id"] is None else int(row["source_version_id"]),
-            None if row["source_sequence"] is None else int(row["source_sequence"]),
-            None if row["occurred_at"] is None else str(row["occurred_at"]),
-            bool(int(row["is_superseded"])),
-            str(row["body"]),
-        )
-        for row in connection.execute(
-            """
-            SELECT
-                prediction_id, source_kind, source_record_id,
-                source_version_id, source_sequence, occurred_at,
-                is_superseded, body
-            FROM prediction_search
-            """
-        ).fetchall()
-    ]
-    if sorted(expected, key=_comparison_sort_key) != sorted(
-        actual, key=_comparison_sort_key
-    ):
-        raise SearchIndexRepairRequiredError(
-            "The search index does not match canonical Prediction history."
-        )
+        while row is not None and row["prediction_id"] == identifier:
+            key = tuple(row)
+            if not expected[key]:
+                raise SearchIndexRepairRequiredError(
+                    "The search index does not match canonical Prediction history."
+                )
+            expected[key] -= 1
+            row = next(actual, None)
+        if any(expected.values()):
+            raise SearchIndexRepairRequiredError(
+                "The search index does not match canonical Prediction history."
+            )
+    if row is not None:
+        raise SearchIndexRepairRequiredError("The search index has unowned documents.")
 
 
 def project_prediction_documents(
@@ -816,10 +822,6 @@ def _document_comparison_key(document: SearchDocument) -> tuple[object, ...]:
         document.is_superseded,
         document.text,
     )
-
-
-def _comparison_sort_key(value: tuple[object, ...]) -> tuple[str, ...]:
-    return tuple("" if item is None else str(item) for item in value)
 
 
 def _search_object_names(connection: sqlite3.Connection) -> set[str]:

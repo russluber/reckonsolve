@@ -126,6 +126,7 @@ class JournalRepository:
                     parsed,
                     include_superseded=include_history,
                     prediction_snapshots=snapshots,
+                    one_shots=records,
                 )
                 if not parsed.is_blank
                 else ({}, (), ())
@@ -136,10 +137,11 @@ class JournalRepository:
                     FROM prediction_search WHERE source_kind = 'question'
                     AND is_superseded = 0 AND occurred_at IS NOT NULL""")
             }
+            tags = {item.prediction_id: list(item.tags) for item in browser.predictions}
             return JournalSource(
                 browser,
-                _load_trajectory_source(connection),
-                _load_quantile_source(connection),
+                _load_trajectory_source(connection, tags),
+                _load_quantile_source(connection, tags),
                 records,
                 read_activity(connection),
                 question_dates,

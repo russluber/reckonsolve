@@ -1,4 +1,4 @@
-"""Read shared metadata save responses inside the caller's write transaction."""
+"""Shared prediction loading by durable identity in the caller's snapshot."""
 
 import sqlite3
 
@@ -9,11 +9,30 @@ from reckonsolve.domain.predictions import (
     PredictionType,
 )
 
+from .database import Database
 from .forecast_contracts import select_supported_contract
 from .one_shot import OneShotRepository
 from .one_shot_facts import read_one_shot
 from .predictions import _map_prediction_detail, _select_prediction_detail, select_tags
 from .quantiles import read_prediction as read_numeric_prediction
+
+
+def read_navigation_prediction(
+    database: Database,
+    prediction_id: int,
+) -> PredictionDetail | NumericPrediction | OneShotDetail | None:
+    records = {}
+    with database.read_snapshot(one_shots=records) as connection:
+        if prediction_id in records:
+            return OneShotRepository._detail(connection, records[prediction_id])
+        if (
+            connection.execute(
+                "SELECT 1 FROM predictions WHERE id = ?", (prediction_id,)
+            ).fetchone()
+            is None
+        ):
+            return None
+        return read_metadata_snapshot(connection, prediction_id)
 
 
 def read_metadata_snapshot(

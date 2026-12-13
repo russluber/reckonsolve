@@ -27,7 +27,7 @@ from reckonsolve.domain.search import (
 from .database import Database
 from .forecast_contracts import (
     binary_corrections_relation,
-    select_supported_contract,
+    map_stored_contract,
 )
 from .one_shot_archive import read_archive as read_one_shot_archive
 from .quantile_archive import read_archive as read_quantile_archive
@@ -90,9 +90,13 @@ class SearchRepository:
         tuple[str, ...],
     ]:
         """Read through the shared caller-snapshot implementation."""
-        with self._database.transaction() as connection:
+        records = {}
+        with self._database.read_snapshot(one_shots=records) as connection:
             return read_search_candidates(
-                connection, parsed_text, include_superseded=include_superseded
+                connection,
+                parsed_text,
+                one_shots=records,
+                include_superseded=include_superseded,
             )
 
     def suggest_spelling(
@@ -123,7 +127,7 @@ class SearchRepository:
         include_superseded: bool,
     ) -> str | None:
         """Read through the shared caller-snapshot implementation."""
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return read_spelling_suggestion(
                 connection, parsed_text, include_superseded=include_superseded
             )
@@ -178,6 +182,7 @@ def _map_document(row) -> SearchDocument:
 def _select_predictions(
     connection,
     prediction_ids: list[int],
+    one_shots: dict,
 ) -> dict[int, SearchPrediction]:
     if not prediction_ids:
         return {}
@@ -185,7 +190,7 @@ def _select_predictions(
     rows = connection.execute(
         f"""
         SELECT
-            prediction.id AS prediction_id,
+            prediction.id AS prediction_id, contract.forecast_model, contract.scoring_contract, contract.forecast_deadline_at,
             prediction.question,
             prediction.prediction_type,
             prediction.status,
@@ -233,6 +238,8 @@ def _select_predictions(
                 WHERE resolution.prediction_id = prediction.id
             ) AS binary_outcome
         FROM predictions AS prediction
+        JOIN prediction_forecast_contracts AS contract ON contract.prediction_id = prediction.id
+            AND contract.forecast_model = 'binary-trajectory-v1'
         JOIN forecast_revisions AS current_revision
             ON current_revision.id = (
                 SELECT candidate.id
@@ -267,7 +274,7 @@ def _select_predictions(
             continue
         prediction_type = PredictionType(str(row["prediction_type"]))
         predictions[prediction_id] = SearchPrediction(
-            forecast_contract=select_supported_contract(connection, prediction_id),
+            forecast_contract=map_stored_contract(row),
             prediction_id=prediction_id,
             question=str(row["question"]),
             prediction_type=prediction_type,
@@ -308,8 +315,10 @@ def _select_predictions(
             ),
         )
     for item in (
-        *read_quantile_archive(connection),
-        *read_one_shot_archive(connection),
+        *read_quantile_archive(connection, tags_by_prediction),
+        *read_one_shot_archive(
+            connection, one_shots=one_shots, tags_by_prediction=tags_by_prediction
+        ),
     ):
         if item.prediction_id in wanted_ids:
             binary_outcome = None
@@ -317,11 +326,7 @@ def _select_predictions(
                 item.forecast_contract.is_one_shot
                 and item.prediction_type is PredictionType.BINARY
             ):
-                row = connection.execute(
-                    "SELECT outcome FROM one_shot_effective_facts WHERE prediction_id = ?",
-                    (item.prediction_id,),
-                ).fetchone()
-                binary_outcome = BinaryOutcome(row[0]) if row[0] is not None else None
+                binary_outcome = one_shots[item.prediction_id].effective.answer
             predictions[item.prediction_id] = SearchPrediction(
                 prediction_id=item.prediction_id,
                 question=item.question,
@@ -426,6 +431,7 @@ def read_search_candidates(
     parsed_text: ParsedSearchText,
     *,
     include_superseded: bool,
+    one_shots: dict,
     prediction_snapshots: dict[int, SearchPrediction] | None = None,
 ) -> tuple[
     dict[int, SearchPrediction], tuple[SearchFragmentCandidate, ...], tuple[str, ...]
@@ -496,7 +502,7 @@ def read_search_candidates(
         {candidate.document.prediction_id for candidate in candidates.values()}
     )
     predictions = (
-        _select_predictions(connection, prediction_ids)
+        _select_predictions(connection, prediction_ids, one_shots)
         if prediction_snapshots is None
         else {
             identifier: prediction_snapshots[identifier]

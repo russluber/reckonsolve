@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Callable
+from contextlib import contextmanager
 from functools import wraps
 
 from .errors import DatabaseBusyError
@@ -17,15 +18,27 @@ def expected_database_read[**P, T](operation: Callable[P, T]) -> Callable[P, T]:
 
     @wraps(operation)
     def perform(*args: P.args, **kwargs: P.kwargs) -> T:
-        try:
+        with translate_read_errors():
             return operation(*args, **kwargs)
-        except sqlite3.Error as error:
-            primary = getattr(error, "sqlite_errorcode", 0) & 0xFF
-            if primary not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                raise
-            raise DatabaseBusyError(
-                "The database is busy with another Reckonsolve action. "
-                "Wait a moment and try again."
-            ) from error
 
     return perform
+
+
+@contextmanager
+def translate_read_errors():
+    try:
+        yield
+    except sqlite3.Error as error:
+        if not database_busy(error):
+            raise
+        raise DatabaseBusyError(
+            "The database is busy with another Reckonsolve action. "
+            "Wait a moment and try again."
+        ) from error
+
+
+def database_busy(error: sqlite3.Error) -> bool:
+    return (getattr(error, "sqlite_errorcode", 0) & 0xFF) in (
+        sqlite3.SQLITE_BUSY,
+        sqlite3.SQLITE_LOCKED,
+    )

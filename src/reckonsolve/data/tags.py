@@ -12,7 +12,7 @@ from reckonsolve.domain.tags import (
     TagRenamePreview,
 )
 
-from .database import Database
+from .database import Database, id_batches
 
 
 class TagNotFoundError(RuntimeError):
@@ -44,7 +44,7 @@ class TagRepository:
     def list_tags(self) -> tuple[TagLibraryItem, ...]:
         """List retained tags, including tags with no current relationships."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _list_tags(connection)
 
     def preview_rename(
@@ -55,7 +55,7 @@ class TagRepository:
     ) -> TagRenamePreview:
         """Return a side-effect-free transaction-current rename preview."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _preview_rename(
                 connection,
                 tag_id,
@@ -102,7 +102,7 @@ class TagRepository:
     ) -> TagMergePreview:
         """Return a side-effect-free transaction-current many-to-one preview."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _preview_merge(connection, source_tag_ids, target_tag_id)
 
     def merge_tags(self, preview: TagMergePreview, changed_at: datetime) -> None:
@@ -118,26 +118,27 @@ class TagRepository:
             if current != preview:
                 raise TagLibraryContextChangedError
             target_id = preview.target_context.item.tag_id
-            placeholders = _placeholders(source_ids)
-            connection.execute(
-                f"""
-                INSERT OR IGNORE INTO prediction_tags (prediction_id, tag_id)
-                SELECT prediction_id, ?
-                FROM prediction_tags
-                WHERE tag_id IN ({placeholders})
-                """,
-                (target_id, *source_ids),
-            )
-            connection.execute(
-                f"DELETE FROM prediction_tags WHERE tag_id IN ({placeholders})",
-                source_ids,
-            )
-            connection.execute(
-                f"DELETE FROM tags WHERE id IN ({placeholders})",
-                source_ids,
-            )
-            if connection.execute("SELECT changes()").fetchone()[0] != len(source_ids):
-                raise TagLibraryContextChangedError
+            for batch in id_batches(connection, source_ids):
+                placeholders = _placeholders(batch)
+                connection.execute(
+                    f"""
+                    INSERT OR IGNORE INTO prediction_tags (prediction_id, tag_id)
+                    SELECT prediction_id, ?
+                    FROM prediction_tags
+                    WHERE tag_id IN ({placeholders})
+                    """,
+                    (target_id, *batch),
+                )
+                connection.execute(
+                    f"DELETE FROM prediction_tags WHERE tag_id IN ({placeholders})",
+                    batch,
+                )
+                connection.execute(
+                    f"DELETE FROM tags WHERE id IN ({placeholders})",
+                    batch,
+                )
+                if connection.execute("SELECT changes()").fetchone()[0] != len(batch):
+                    raise TagLibraryContextChangedError
             _advance_prediction_metadata(
                 connection,
                 preview.affected_prediction_ids,
@@ -147,7 +148,7 @@ class TagRepository:
     def preview_delete(self, tag_id: int) -> TagDeletePreview:
         """Return every relationship that one deletion will remove."""
 
-        with self._database.transaction() as connection:
+        with self._database.read_snapshot() as connection:
             return _preview_delete(connection, tag_id)
 
     def delete_tag(self, preview: TagDeletePreview, changed_at: datetime) -> None:
@@ -291,17 +292,18 @@ def _advance_prediction_metadata(
 ) -> None:
     if not prediction_ids:
         return
-    placeholders = _placeholders(prediction_ids)
-    connection.execute(
-        f"""
-        UPDATE predictions
-        SET updated_at = ?, metadata_version = metadata_version + 1
-        WHERE id IN ({placeholders})
-        """,
-        (format_utc(changed_at), *prediction_ids),
-    )
-    if connection.execute("SELECT changes()").fetchone()[0] != len(prediction_ids):
-        raise TagLibraryContextChangedError
+    for batch in id_batches(connection, prediction_ids):
+        placeholders = _placeholders(batch)
+        connection.execute(
+            f"""
+            UPDATE predictions
+            SET updated_at = ?, metadata_version = metadata_version + 1
+            WHERE id IN ({placeholders})
+            """,
+            (format_utc(changed_at), *batch),
+        )
+        if connection.execute("SELECT changes()").fetchone()[0] != len(batch):
+            raise TagLibraryContextChangedError
 
 
 def _map_tag(row: sqlite3.Row) -> TagLibraryItem:
@@ -317,3 +319,19 @@ def _placeholders(values: tuple[int, ...]) -> str:
     if not values:
         raise ValueError("At least one stable identifier is required.")
     return ", ".join("?" for _value in values)
+
+
+def read_archive_tags(
+    connection: sqlite3.Connection,
+) -> tuple[dict[int, list[str]], tuple[str, ...]]:
+    """Stable display order, shared across all cohorts in a snapshot."""
+    grouped: dict[int, list[str]] = {}
+    available: dict[int, str] = {}
+    for row in connection.execute("""
+        SELECT link.prediction_id, tag.id, tag.display_name
+        FROM tags AS tag JOIN prediction_tags AS link ON link.tag_id = tag.id
+        ORDER BY tag.normalized_name, tag.id, link.prediction_id
+    """):
+        grouped.setdefault(row["prediction_id"], []).append(row["display_name"])
+        available[row["id"]] = row["display_name"]
+    return grouped, tuple(available.values())

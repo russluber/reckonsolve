@@ -86,7 +86,7 @@ Paths in this table are relative to `src/reckonsolve/`.
 
 | Area | Main entry points | Responsibility |
 | --- | --- | --- |
-| Application operations | `application/predictions.py`, `application/quantiles.py`, `application/one_shot.py`, `application/reflection.py` | Model-aware writes, reviewed context, read models and expected-error translation. |
+| Application operations | `application/predictions.py`, `application/detail.py`, `application/quantiles.py`, `application/one_shot.py`, `application/reflection.py` | Model-aware writes, reviewed context, read models and expected-error translation. |
 | Domain | `domain/forecast_contracts.py`, `domain/predictions.py`, `domain/quantiles.py`, `domain/one_shot.py` | Closed identities, exact values and times, complete statements and lifecycle rules. |
 | Persistence | `data/database.py`, `data/migrations.py`, `data/predictions.py`, `data/quantiles.py`, `data/one_shot.py` | Connections, canonical history and checked read/write transactions. |
 | Admission and upgrade | `data/forecast_contracts.py`, `data/upgrade.py`, `data/journal_migration.py`, `data/identity_migration.py`, `data/writer_contract.py` | Compatibility gates, protected snapshots, issued IDs and stale-writer exclusion. |
@@ -134,6 +134,14 @@ correction context inside the transaction. Use transaction-time clock validation
 Expected lock and stale-context errors are explicit. Unexpected failures remain
 visible and are logged or propagated by the relevant boundary.
 
+Ordinary reads use `Database.read_snapshot()`, which enables SQLite's
+`query_only` setting for a deferred transaction and restores the prior setting
+on exit. A read group lets cooperating repositories share one checked snapshot
+on that connection. No validated records survive into a later transaction.
+Writers check the complete archive on entry and again before refreshing dirty
+search documents and committing. Independent repair and upgrade operations
+check the archive under their own locks.
+
 Creation commits its parent, immutable contract and definition, complete initial
 forecast, metadata/tags and optional One-Shot answer together. Adaptive revision
 and Review each use the eligible reviewed anchor. Journal entries keep their
@@ -180,8 +188,11 @@ Original answers use the matching terminal table with no Adaptive effective
 resolution time. Separate reported-time rows preserve optional wall-minute
 values, approximation and offset. App-entry and correction instants are distinct.
 
-`data/one_shot_facts.py` and `data/one_shot_archive.py` validate originals and
-replay complete before/after snapshots to effective states. Replay preserves a
+`data/one_shot_facts.py` reads identities, originals, effective facts and
+corrections in four ordered streams. For each Prediction it independently
+replays the correction chain and checks the result against the effective SQL
+view. Browser and analytics readers can reuse those validated records inside
+the same snapshot. Replay preserves a
 later first answer after an earlier forecast correction with no answer. SQL and
 domain checks protect original cardinality, version order and exact values.
 `source_action` distinguishes `transcription` from the dedicated, reflection-only
@@ -203,6 +214,17 @@ superseded text. Indexed text can be rebuilt without changing underlying
 history. Derived-state failure is a repair condition and remains distinct from
 a successful empty result. See [ADR 0013](decisions/0013-rebuildable-sqlite-fts5-search-index.md).
 
+Startup compares every projected field and duplicate count one Prediction at a
+time. Search refuses an unready index. Ordinary reads never repair it.
+
+Desktop Detail navigation and CLI `show` load the Prediction and its sections
+in one read session. `application/detail.py` derives the chart and score from
+the Timeline revisions and the same terminal history before rendering. CLI
+`list` and `search` derive attention labels from their results using the same
+clock and threshold as filtering. Tag Manager filters its loaded library
+locally and checks the current selection against a fresh preview before
+confirmation. Writes still recheck the full preview inside the transaction.
+
 Journal admits the entire archive, then applies text matching and structured
 filters in a checked read. The repository supplies canonical source/version
 targets, and `application/journal.py` produces the bounded rows and matching
@@ -213,7 +235,9 @@ queue use their own rules. Journal entries keep their original position through
 text correction.
 
 Performance admits the whole archive in `AnalyticsRepository.get_performance_sources`
-and loads the canonical sources and tags in one checked read snapshot. The
+and loads the canonical sources and tags in one checked read snapshot.
+It retains the full filter choices while loading Adaptive revisions and
+terminal histories in bounded groups for the selected scope. The
 application computes four section results with independent Numeric-unit filters.
 Global archive refusal blocks the report. An isolated calculation error remains
 associated with its section. No calibration, score or raw cross-question WIS

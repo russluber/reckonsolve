@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol
 
 from reckonsolve.analytics import PredictionScorecard
+from reckonsolve.application.detail import DetailSections
 from reckonsolve.domain.attention import DashboardSnapshot
 from reckonsolve.domain.browser import PredictionBrowserSnapshot
 from reckonsolve.domain.forecast_contracts import ForecastContract
+from reckonsolve.domain.one_shot import OneShotDetail
 from reckonsolve.domain.predictions import (
     BinaryOutcome,
     BinaryResolutionHistory,
@@ -177,6 +180,10 @@ TimelineSnapshot = (
 
 class PredictionOperations(Protocol):
     """Complete prediction use cases invoked by the UI."""
+
+    def read_session(self) -> AbstractContextManager[None]: ...
+
+    def get_detail_sections(self, prediction) -> DetailSections | None: ...
 
     def create_prediction(
         self,
@@ -368,10 +375,14 @@ class PredictionOperations(Protocol):
     def get_numeric_prediction(self, prediction_id: int) -> NumericPredictionSnapshot:
         """Return one Numeric Prediction with its current interval and metadata."""
 
+    def get_latest_for_navigation(
+        self,
+    ) -> PredictionSnapshot | NumericPredictionSnapshot | OneShotDetail | None: ...
+
     def get_prediction_for_navigation(
         self,
         prediction_id: int,
-    ) -> PredictionSnapshot | NumericPredictionSnapshot:
+    ) -> PredictionSnapshot | NumericPredictionSnapshot | OneShotDetail:
         """Return one current Prediction of either type for Detail routing."""
 
     def list_numeric_forecast_revisions(

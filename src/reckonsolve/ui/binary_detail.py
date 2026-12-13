@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from reckonsolve.analytics.trajectory import TrajectoryScorecard
+from reckonsolve.application.detail import DetailSections, require_section
 from reckonsolve.application.errors import ApplicationError
 from reckonsolve.application.reflection import save_postmortem
 from reckonsolve.domain.predictions import (
@@ -725,7 +726,7 @@ class PredictionDetailScreen(QWidget):
             self.open_correct_invalidation_reason
         )
 
-        self.show_prediction(self._operations.get_latest_prediction())
+        self.refresh()
 
     @property
     def prediction_id(self) -> int | None:
@@ -820,7 +821,11 @@ class PredictionDetailScreen(QWidget):
         _focus_search_widget(self.scroll_area, target)
 
     @reading_refresh
-    def show_prediction(self, prediction: PredictionSnapshot | None) -> None:
+    def show_prediction(
+        self,
+        prediction: PredictionSnapshot | None,
+        sections: DetailSections | None = None,
+    ) -> None:
         """Present a prediction or the new-database empty state."""
         self.skip_postmortem_button.set_context(None)
         self._prediction = prediction
@@ -940,28 +945,32 @@ class PredictionDetailScreen(QWidget):
         self.tags.set_tags(prediction.tags)
         self.tags.setHidden(not prediction.tags)
         self._show_optional_metadata(prediction)
-        self._show_terminal_information(prediction)
+        if sections is None:
+            sections = self._operations.get_detail_sections(prediction)
+        self._show_terminal_information(prediction, sections)
         self._sync_reading_actions(prediction)
         self.empty_state.setHidden(True)
         self.detail_content.setHidden(False)
-        self._load_definition_history(prediction.prediction_id)
-        timeline_available = self._load_timeline(prediction.prediction_id)
+        self._load_definition_history(prediction.prediction_id, sections)
+        timeline_available = self._load_timeline(prediction.prediction_id, sections)
         self.probability_history_chart.set_timeline_available(timeline_available)
-        self._load_probability_history(prediction.prediction_id)
+        self._load_probability_history(prediction.prediction_id, sections)
 
     def refresh(self) -> None:
         """Reload the displayed prediction while retaining data on a read failure."""
         try:
-            if self._prediction is None:
-                prediction = self._operations.get_latest_prediction()
-            else:
-                prediction = self._operations.get_prediction(
-                    self._prediction.prediction_id
-                )
+            with self._operations.read_session():
+                if self._prediction is None:
+                    prediction = self._operations.get_latest_prediction()
+                else:
+                    prediction = self._operations.get_prediction(
+                        self._prediction.prediction_id
+                    )
+                sections = self._operations.get_detail_sections(prediction)
         except ApplicationError as error:
             self._show_error(f"Prediction Detail could not be refreshed. {error}")
             return
-        self.show_prediction(prediction)
+        self.show_prediction(prediction, sections)
 
     def open_edit_details(self) -> None:
         """Open a prefilled metadata dialog without mutating on open or cancel."""
@@ -1271,7 +1280,9 @@ class PredictionDetailScreen(QWidget):
         self.resolution_criteria_section.setHidden(not prediction.resolution_criteria)
         self.metadata_panel.show()
 
-    def _show_terminal_information(self, prediction: PredictionSnapshot) -> None:
+    def _show_terminal_information(
+        self, prediction: PredictionSnapshot, sections: DetailSections | None
+    ) -> None:
         """Render latest effective facts plus inspectable append-only history."""
 
         self._excluded_scoring_revision_ids: frozenset[int] = frozenset()
@@ -1280,8 +1291,12 @@ class PredictionDetailScreen(QWidget):
         self.resolution_section.setHidden(resolution is None)
         if resolution is not None:
             try:
-                history = self._operations.get_binary_resolution_history(
-                    prediction.prediction_id
+                history = (
+                    require_section(sections.resolution)
+                    if sections
+                    else self._operations.get_binary_resolution_history(
+                        prediction.prediction_id
+                    )
                 )
             except ApplicationError as error:
                 self._resolution_history = None
@@ -1346,7 +1361,7 @@ class PredictionDetailScreen(QWidget):
                 )
             )
             self.postmortem_completion.setHidden(completion is None)
-            self._show_scorecard(prediction.prediction_id)
+            self._show_scorecard(prediction.prediction_id, sections)
         else:
             self._resolution_history = None
             self.correct_resolution_button.setEnabled(False)
@@ -1357,8 +1372,12 @@ class PredictionDetailScreen(QWidget):
         self.invalidation_section.setHidden(invalidation is None)
         if invalidation is not None:
             try:
-                history = self._operations.get_invalidation_history(
-                    prediction.prediction_id
+                history = (
+                    require_section(sections.invalidation)
+                    if sections
+                    else self._operations.get_invalidation_history(
+                        prediction.prediction_id
+                    )
                 )
             except ApplicationError as error:
                 self._invalidation_history = None
@@ -1387,9 +1406,15 @@ class PredictionDetailScreen(QWidget):
             self.correct_invalidation_button.setEnabled(False)
             self.invalidation_history.setHidden(True)
 
-    def _show_scorecard(self, prediction_id: int) -> None:
+    def _show_scorecard(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         try:
-            scorecard = self._operations.get_prediction_scorecard(prediction_id)
+            scorecard = (
+                require_section(sections.scorecard)
+                if sections
+                else self._operations.get_prediction_scorecard(prediction_id)
+            )
         except ApplicationError as error:
             self.scorecard_section.setHidden(True)
             self._show_error(f"Scorecard is unavailable. {error}")
@@ -1438,9 +1463,15 @@ class PredictionDetailScreen(QWidget):
             return
         self.scorecard_section.setHidden(True)
 
-    def _load_definition_history(self, prediction_id: int) -> None:
+    def _load_definition_history(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         try:
-            changes = self._operations.list_definition_changes(prediction_id)
+            changes = (
+                require_section(sections.definitions)
+                if sections
+                else self._operations.list_definition_changes(prediction_id)
+            )
         except ApplicationError as error:
             self.definition_history.setHidden(True)
             self.metadata_empty.setText("Definition history is unavailable.")
@@ -1473,9 +1504,15 @@ class PredictionDetailScreen(QWidget):
             )
         )
 
-    def _load_timeline(self, prediction_id: int) -> bool:
+    def _load_timeline(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> bool:
         try:
-            events = self._operations.list_timeline(prediction_id)
+            events = (
+                require_section(sections.timeline)
+                if sections
+                else self._operations.list_timeline(prediction_id)
+            )
         except ApplicationError as error:
             self.forecast_timeline.setHidden(True)
             self.timeline_placeholder.setText("Timeline could not be loaded.")
@@ -1548,11 +1585,17 @@ class PredictionDetailScreen(QWidget):
             current_marker(row)
         return row
 
-    def _load_probability_history(self, prediction_id: int) -> None:
+    def _load_probability_history(
+        self, prediction_id: int, sections: DetailSections | None = None
+    ) -> None:
         """Reload chart revisions without turning a read failure into emptiness."""
 
         try:
-            revisions = self._operations.list_forecast_revisions(prediction_id)
+            revisions = (
+                require_section(sections.revisions)
+                if sections
+                else self._operations.list_forecast_revisions(prediction_id)
+            )
         except ApplicationError as error:
             has_matching_history = (
                 self._chart_prediction_id == prediction_id

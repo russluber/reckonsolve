@@ -313,6 +313,13 @@ def test_open_edit_details_refreshes_externally_changed_prediction(
     operations = FakePredictionOperations(original)
     window = MainWindow(operations)
     qtbot.addWidget(window)
+    window.show()
+    window.navigate_to("Prediction Detail")
+    assert (
+        _required_child(window, QLabel, "predictionDetailQuestion").text()
+        == original.question
+    )
+    operations.get_calls.clear()
     operations.latest = replace(
         original,
         question="Externally changed question",
@@ -320,9 +327,13 @@ def test_open_edit_details_refreshes_externally_changed_prediction(
         metadata_version=2,
     )
 
-    dialog = _open_edit_dialog(qtbot, window)
-
-    assert operations.get_calls == [7, 7]
+    qtbot.mouseClick(
+        _required_child(window, QPushButton, "editPredictionDetailsButton"),
+        Qt.MouseButton.LeftButton,
+    )
+    dialog = _required_child(window, QDialog, "editPredictionDetailsDialog")
+    qtbot.waitUntil(dialog.isVisible)
+    assert operations.get_calls == [7]
     assert _required_child(dialog, QLineEdit, "editQuestionInput").text() == (
         "Externally changed question"
     )

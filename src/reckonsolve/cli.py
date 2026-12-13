@@ -15,8 +15,10 @@ from PySide6.QtCore import QCoreApplication
 
 from reckonsolve.analytics.quantiles import QuantileScorecard
 from reckonsolve.analytics.trajectory import TrajectoryScorecard
+from reckonsolve.application.detail import require_section
 from reckonsolve.application.errors import ApplicationError
 from reckonsolve.application.predictions import PredictionOperations
+from reckonsolve.application.read_errors import database_busy
 from reckonsolve.cli_creation import (
     CliInputCancelled,
     PromptSession,
@@ -38,7 +40,6 @@ from reckonsolve.data.forecast_contracts import ForecastContractIntegrityError
 from reckonsolve.data.journal_location import RuntimeLocation
 from reckonsolve.data.location_native import LocationError
 from reckonsolve.data.migrations import MigrationError
-from reckonsolve.domain.attention import DashboardSnapshot
 from reckonsolve.domain.browser import (
     ArchiveAttention,
     ArchiveDateMeaning,
@@ -65,7 +66,6 @@ from reckonsolve.domain.predictions import (
     TimelineEvent,
 )
 from reckonsolve.domain.quantiles import (
-    QuantileRevision,
     QuantileTimelineEvent,
     quantile_summary,
 )
@@ -114,19 +114,6 @@ class AttentionIndicators:
 
     needs_attention: frozenset[int]
     ready_to_resolve: frozenset[int]
-
-    @classmethod
-    def from_snapshot(cls, snapshot: DashboardSnapshot) -> "AttentionIndicators":
-        return cls(
-            needs_attention=frozenset(
-                prediction.prediction_id
-                for prediction in snapshot.needs_attention_predictions
-            ),
-            ready_to_resolve=frozenset(
-                prediction.prediction_id
-                for prediction in snapshot.ready_to_resolve_predictions
-            ),
-        )
 
     def labels_for(self, prediction_id: int) -> tuple[str, ...]:
         labels: list[str] = []
@@ -284,7 +271,13 @@ def run(
         OSError,
         sqlite3.Error,
     ) as error:
-        print(f"Error: {error}", file=errors)
+        if isinstance(error, sqlite3.Error) and database_busy(error):
+            print(
+                "Error: The database is busy or locked. Wait a moment and try again.",
+                file=errors,
+            )
+        else:
+            print(f"Error: {error}", file=errors)
         return 1
     finally:
         if runtime is not None:
@@ -692,24 +685,29 @@ def _run_list(
         if arguments.prediction_type == "all"
         else PredictionType(arguments.prediction_type)
     )
-    snapshot = operations.browse_predictions(
-        arguments.search,
-        status=status,
-        tag=arguments.tag,
-        prediction_type=prediction_type,
-        mode=_optional_mode(arguments.mode),
-    )
+    with operations.read_session():
+        snapshot = operations.browse_predictions(
+            arguments.search,
+            status=status,
+            tag=arguments.tag,
+            prediction_type=prediction_type,
+            mode=_optional_mode(arguments.mode),
+        )
+        if snapshot.predictions:
+            indicators = AttentionIndicators(
+                *operations.attention_ids(snapshot.predictions)
+            )
+        else:
+            empty = not operations.has_predictions()
     if not snapshot.predictions:
-        unfiltered = operations.browse_predictions()
         message = (
             "No predictions yet."
-            if not unfiltered.predictions
+            if empty
             else "No predictions match the selected filters."
         )
         print(message, file=output)
         return 0
 
-    indicators = AttentionIndicators.from_snapshot(operations.get_dashboard())
     print(
         _format_prediction_list(snapshot.predictions, indicators),
         file=output,
@@ -728,24 +726,30 @@ def _run_search(
         raise ApplicationError(
             "Search text is required. Use list for ordinary browsing."
         )
-    results = operations.search_predictions(
-        arguments.text,
-        match_mode=SearchMatchMode(arguments.match_mode),
-        include_superseded=arguments.include_superseded_history,
-        status=_optional_status(arguments.status),
-        prediction_type=_optional_prediction_type(arguments.prediction_type),
-        mode=_optional_mode(arguments.mode),
-        tags=tuple(arguments.tag),
-        tag_match_mode=_archive_enum(ArchiveTagMatchMode, arguments.tag_mode),
-        attention=_optional_attention(arguments.attention),
-        date_meaning=_archive_enum(ArchiveDateMeaning, arguments.date_meaning),
-        date_start=arguments.date_start,
-        date_end=arguments.date_end,
-        sort=_archive_enum(ArchiveSort, arguments.sort),
-    )
-    indicators = AttentionIndicators.from_snapshot(operations.get_dashboard())
+    with operations.read_session():
+        results = operations.search_predictions(
+            arguments.text,
+            match_mode=SearchMatchMode(arguments.match_mode),
+            include_superseded=arguments.include_superseded_history,
+            status=_optional_status(arguments.status),
+            prediction_type=_optional_prediction_type(arguments.prediction_type),
+            mode=_optional_mode(arguments.mode),
+            tags=tuple(arguments.tag),
+            tag_match_mode=_archive_enum(ArchiveTagMatchMode, arguments.tag_mode),
+            attention=_optional_attention(arguments.attention),
+            date_meaning=_archive_enum(ArchiveDateMeaning, arguments.date_meaning),
+            date_start=arguments.date_start,
+            date_end=arguments.date_end,
+            sort=_archive_enum(ArchiveSort, arguments.sort),
+        )
+        if results.hits:
+            indicators = AttentionIndicators(
+                *operations.attention_ids(hit.prediction for hit in results.hits)
+            )
+        else:
+            message = _search_empty_message(operations, results)
     if not results.hits:
-        print(_search_empty_message(operations, results), file=output)
+        print(message, file=output)
         return 0
     print(_format_search_results(results, indicators), file=output)
     return 0
@@ -781,7 +785,7 @@ def _search_empty_message(
 ) -> str:
     """Distinguish an empty journal from a filtered text miss and offer guidance."""
 
-    if not operations.browse_predictions().predictions:
+    if not operations.has_predictions():
         return "No predictions yet."
     if results.any_word_available:
         message = (
@@ -909,66 +913,32 @@ def _run_show(
     prediction_id: int,
     output: TextIO,
 ) -> int:
-    prediction = operations.get_prediction_for_navigation(prediction_id)
+    with operations.read_session():
+        prediction = operations.get_prediction_for_navigation(prediction_id)
+        sections = operations.get_detail_sections(prediction)
+        if sections is not None:
+            indicators = AttentionIndicators(
+                *operations.attention_ids((sections.attention_item(prediction),))
+            )
     if isinstance(prediction, OneShotDetail):
-        print(
-            terminal_text(
-                "\n".join(
-                    detail_lines(prediction, operations.one_shots.score(prediction))
-                )
-            ),
-            file=output,
-        )
-        return 0
-    indicators = AttentionIndicators.from_snapshot(operations.get_dashboard())
-    definition_changes = operations.list_definition_changes(prediction_id)
-    if isinstance(prediction, NumericPrediction):
-        timeline = operations.list_numeric_timeline(prediction_id)
-        resolution_history = (
-            operations.get_numeric_resolution_history(prediction_id)
-            if prediction.resolution is not None
-            else None
-        )
-        invalidation_history = (
-            operations.get_invalidation_history(prediction_id)
-            if prediction.invalidation is not None
-            else None
-        )
-        rendered = _format_numeric_detail(
-            prediction,
-            timeline,
-            definition_changes,
-            indicators,
-            resolution_history,
-            invalidation_history,
-            operations.get_prediction_scorecard(prediction_id)
-            if isinstance(prediction.current_revision, QuantileRevision)
-            and prediction.resolution is not None
-            else None,
+        rendered = terminal_text(
+            "\n".join(detail_lines(prediction, operations.one_shots.score(prediction)))
         )
     else:
-        timeline = operations.list_timeline(prediction_id)
-        resolution_history = (
-            operations.get_binary_resolution_history(prediction_id)
-            if prediction.resolution is not None
-            else None
+        assert sections is not None
+        formatter = (
+            _format_numeric_detail
+            if isinstance(prediction, NumericPrediction)
+            else _format_binary_detail
         )
-        invalidation_history = (
-            operations.get_invalidation_history(prediction_id)
-            if prediction.invalidation is not None
-            else None
-        )
-        rendered = _format_binary_detail(
+        rendered = formatter(
             prediction,
-            timeline,
-            definition_changes,
+            require_section(sections.timeline),
+            require_section(sections.definitions),
             indicators,
-            resolution_history,
-            invalidation_history,
-            operations.get_prediction_scorecard(prediction_id)
-            if prediction.resolution is not None
-            and prediction.forecast_contract is not None
-            else None,
+            require_section(sections.resolution),
+            require_section(sections.invalidation),
+            require_section(sections.scorecard),
         )
     print(rendered, file=output)
     return 0

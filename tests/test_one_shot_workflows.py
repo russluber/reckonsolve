@@ -790,7 +790,7 @@ def test_failed_search_refresh_rolls_back_creation_and_correction(
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            "reckonsolve.data.database.refresh_pending_search_documents", fail_refresh
+            "reckonsolve.data.database._refresh_validated_documents", fail_refresh
         )
         with pytest.raises(ApplicationError, match="Forced refresh"):
             operations.one_shots.correct(

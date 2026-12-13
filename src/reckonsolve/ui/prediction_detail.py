@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from reckonsolve.application.detail import DetailSections
 from reckonsolve.domain.one_shot import OneShotDetail
 from reckonsolve.domain.predictions import (
     PredictionType,
@@ -55,7 +56,11 @@ class PredictionDetailHost(QWidget):
         workspace = getattr(screen, "workspace", None)
         return workspace is None or workspace.confirm_exit(destination)
 
-    def show_prediction(self, prediction: PredictionSnapshot | None) -> None:
+    def show_prediction(
+        self,
+        prediction: PredictionSnapshot | OneShotDetail | None,
+        sections: DetailSections | None = None,
+    ) -> None:
         """Select and present the existing Binary detail screen."""
 
         if isinstance(prediction, OneShotDetail):
@@ -63,61 +68,47 @@ class PredictionDetailHost(QWidget):
             self._stack.setCurrentWidget(self._one_shot_detail)
             return
         self._current_type = PredictionType.BINARY
-        self._binary_detail.show_prediction(prediction)
+        self._binary_detail.show_prediction(prediction, sections)
         self._stack.setCurrentWidget(self._binary_detail)
 
     def show_numeric_prediction(
         self,
         prediction: NumericPredictionSnapshot | None,
+        sections: DetailSections | None = None,
     ) -> None:
         """Select and present the staged Numeric detail screen."""
 
         self._current_type = PredictionType.NUMERIC
-        self._numeric_detail.show_prediction(prediction)
+        self._numeric_detail.show_prediction(prediction, sections)
         self._stack.setCurrentWidget(self._numeric_detail)
 
     def show_latest_prediction(self) -> None:
         """Present the latest persisted forecast type after app restart."""
 
-        latest = getattr(self._operations, "get_latest_for_navigation", None)
-        if latest is not None:
-            prediction = latest()
-            if isinstance(prediction, OneShotDetail):
-                self.show_prediction(prediction)
-                return
-        binary = self._operations.get_latest_prediction()
-        get_latest_numeric = getattr(
-            self._operations,
-            "get_latest_numeric_prediction",
-            lambda: None,
-        )
-        numeric = get_latest_numeric()
-        if numeric is not None and (
-            binary is None
-            or (numeric.created_at, numeric.prediction_id)
-            > (binary.created_at, binary.prediction_id)
+        with self._operations.read_session():
+            prediction = self._operations.get_latest_for_navigation()
+            sections = self._operations.get_detail_sections(prediction)
+        if (
+            prediction is not None
+            and hasattr(prediction, "decimal_places")
+            and not isinstance(prediction, OneShotDetail)
         ):
-            self.show_numeric_prediction(numeric)
-            return
-        self._current_type = PredictionType.BINARY
-        self._stack.setCurrentWidget(self._binary_detail)
-        if binary is None:
-            self._binary_detail.show_prediction(None)
+            self.show_numeric_prediction(prediction, sections)
         else:
-            self._binary_detail.refresh()
+            self.show_prediction(prediction, sections)
 
-    def refresh(self) -> None:
-        """Refresh the selected detail type, or select the latest at first visit."""
+    def refresh(self) -> int | None:
+        """Refresh the selected screen and return the ID it actually displays."""
 
         if self._stack.currentWidget() is self._one_shot_detail:
             self._one_shot_detail.refresh()
-            return
-        if self._current_type is PredictionType.BINARY:
+        elif self._current_type is PredictionType.BINARY:
             self._binary_detail.refresh()
         elif self._current_type is PredictionType.NUMERIC:
             self._numeric_detail.refresh()
         else:
             self.show_latest_prediction()
+        return self._stack.currentWidget().prediction_id
 
     def focus_search_match(
         self, document: SearchDocument, *, emphasize: bool = True

@@ -54,8 +54,10 @@ def summarize_trajectory_analytics(
     """Score each eligible Prediction once; never weight one Prediction by another's duration."""
 
     tag_key = None if tag is None else tag.strip().casefold() or None
-    available_tags = _unique_tags(
-        item for record in source.records for item in record.tags
+    available_tags = (
+        source.available_tags
+        if source.available_tags is not None
+        else _unique_tags(item for record in source.records for item in record.tags)
     )
     records = tuple(
         record

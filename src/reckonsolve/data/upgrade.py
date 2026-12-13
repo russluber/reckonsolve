@@ -37,6 +37,8 @@ def upgrade_with_recovery(
     path: Path,
     migrations: Sequence[Migration],
     confirm: Callable[[UpgradeReview], bool] | None,
+    *,
+    allow_create: bool = True,
 ) -> None:
     """Protect and upgrade a supported journal; never commit on cancellation.
 
@@ -45,11 +47,20 @@ def upgrade_with_recovery(
     after commit. Serialization captures the connection's complete SQLite image,
     including committed WAL pages; copying the live file would not suffice.
     """
+
+    def check_source() -> int:
+        applied = validate_migration_source(connection, migrations)
+        if not allow_create and applied < 1:
+            raise MigrationError(
+                "The existing journal has no recognized migration history. It was not initialized."
+            )
+        return applied
+
     # An already-current journal needs ordinary read admission, not an upgrade
     # exclusion window. Pending work is revalidated after acquiring exclusion.
     connection.execute("BEGIN")
     try:
-        applied = validate_migration_source(connection, migrations)
+        applied = check_source()
         connection.execute("COMMIT")
     except BaseException:
         if connection.in_transaction:
@@ -59,7 +70,7 @@ def upgrade_with_recovery(
         return
     connection.execute("BEGIN EXCLUSIVE")
     try:
-        applied = validate_migration_source(connection, migrations)
+        applied = check_source()
         target = migrations[-1].version
         if applied >= target:
             connection.execute("COMMIT")

@@ -229,12 +229,9 @@ class MainWindow(QMainWindow):
                 return
             self.creation_task.reset()
         if route is Route.DETAIL:
-            prediction = self.operations.get_latest_for_navigation()
-            self._prediction_detail_host.refresh()
+            identifier = self._prediction_detail_host.refresh()
             self._activate(
-                Destination(
-                    route, prediction.prediction_id if prediction is not None else None
-                ),
+                Destination(route, identifier),
                 refresh=False,
             )
             return
@@ -322,9 +319,11 @@ class MainWindow(QMainWindow):
         return_notice = None
         if destination.route is Route.DETAIL:
             try:
-                prediction = self.operations.get_prediction_for_navigation(
-                    destination.prediction_id
-                )
+                with self.operations.read_session():
+                    prediction = self.operations.get_prediction_for_navigation(
+                        destination.prediction_id
+                    )
+                    sections = self.operations.get_detail_sections(prediction)
             except PredictionNotFoundError:
                 destination = Destination()
                 return_notice = (
@@ -341,7 +340,7 @@ class MainWindow(QMainWindow):
                 return
             self.creation_task.reset()
         if prediction is not None:
-            self._display_prediction(prediction)
+            self._display_prediction(prediction, sections)
         self._activate(destination, refresh=True, remember_source=False)
         if return_notice:
             self._show_routine_notification(return_notice)
@@ -350,24 +349,26 @@ class MainWindow(QMainWindow):
         if self.workspace.current.route is Route.DETAIL:
             self.return_to_source()
 
-    def _display_prediction(self, prediction) -> None:
+    def _display_prediction(self, prediction, sections=None) -> None:
         if isinstance(prediction, OneShotDetail) or not hasattr(
             prediction, "decimal_places"
         ):
-            self._prediction_detail_host.show_prediction(prediction)
+            self._prediction_detail_host.show_prediction(prediction, sections)
         else:
-            self._prediction_detail_host.show_numeric_prediction(prediction)
+            self._prediction_detail_host.show_numeric_prediction(prediction, sections)
 
     def _open_prediction(self, identifier: int, document=None) -> None:
         if self.archive_blocked:
             return
         try:
-            prediction = self.operations.get_prediction_for_navigation(identifier)
-            changed = False
-            if document is not None:
-                document, changed = self.operations.journal.resolve_passage(
-                    identifier, document
-                )
+            with self.operations.read_session():
+                prediction = self.operations.get_prediction_for_navigation(identifier)
+                changed = False
+                if document is not None:
+                    document, changed = self.operations.journal.resolve_passage(
+                        identifier, document
+                    )
+                sections = self.operations.get_detail_sections(prediction)
         except PredictionNotFoundError:
             self._journal_screen.refresh()
             self._show_routine_notification(
@@ -380,7 +381,7 @@ class MainWindow(QMainWindow):
         except ApplicationError as error:
             self._show_routine_notification(f"Could not open Prediction. {error}")
             return
-        self._display_prediction(prediction)
+        self._display_prediction(prediction, sections)
         self._activate(Destination(Route.DETAIL, identifier), refresh=False)
         if document is not None:
             self._prediction_detail_host.focus_search_match(
