@@ -13,6 +13,7 @@ from reckonsolve.domain.search import (
     normalize_search_literal,
 )
 
+from .batches import id_batches, read_journal_corrections
 from .forecast_contracts import check_forecast_contract_integrity, quantile_tables_exist
 from .migrations import Migration, validate_current_archive
 
@@ -113,18 +114,31 @@ def refresh_pending_search_documents(connection: sqlite3.Connection) -> None:
 
 def _refresh_validated_documents(connection: sqlite3.Connection) -> None:
     """Called only after admission in the same write transaction."""
-    rows = connection.execute(
-        "SELECT prediction_id FROM search_dirty_predictions ORDER BY prediction_id"
-    ).fetchall()
-    if not rows:
+    identifiers = tuple(
+        int(row[0])
+        for row in connection.execute(
+            "SELECT prediction_id FROM search_dirty_predictions ORDER BY prediction_id"
+        )
+    )
+    if not identifiers:
         return
     _require_recorded_document_count(connection)
-    for row in rows:
-        prediction_id = int(row[0])
-        _replace_prediction_documents(connection, prediction_id)
+    for batch in id_batches(connection, identifiers):
+        # FTS5 indexes the body only. Delete once per group to avoid scanning
+        # every fragment separately for every owner of a renamed tag.
+        predicate = (
+            "= ?" if len(batch) == 1 else "IN (" + ", ".join("?" for _ in batch) + ")"
+        )
         connection.execute(
-            "DELETE FROM search_dirty_predictions WHERE prediction_id = ?",
-            (prediction_id,),
+            f"DELETE FROM prediction_search WHERE prediction_id {predicate}", batch
+        )
+        for identifier in batch:
+            _insert_documents(
+                connection, project_prediction_documents(connection, identifier)
+            )
+        connection.execute(
+            f"DELETE FROM search_dirty_predictions WHERE prediction_id {predicate}",
+            batch,
         )
     _record_document_count(connection)
 
@@ -395,20 +409,17 @@ def _append_journal_documents(connection, prediction_id: int, add) -> None:
         """,
         (prediction_id,),
     ).fetchall()
+    if not rows:
+        return
+    corrections = read_journal_corrections(connection, prediction_id)
     for row in rows:
         entry_id = int(row["id"])
         created_at = parse_utc(str(row["created_at"]))
         versions: list[tuple[int | None, str]] = [(None, str(row["body"]))]
-        for correction in connection.execute(
-            """
-            SELECT id, body
-            FROM journal_entry_corrections
-            WHERE journal_entry_id = ?
-            ORDER BY sequence
-            """,
-            (entry_id,),
-        ).fetchall():
-            versions.append((int(correction["id"]), str(correction["body"])))
+        versions.extend(
+            (correction.correction_id, correction.body)
+            for correction in corrections.get(entry_id, ())
+        )
         current_version_id, current_text = versions[-1]
         add(
             SearchSourceKind.JOURNAL,
@@ -765,20 +776,6 @@ def _append_unique_snapshot_values(
                 occurred_at=parse_utc(str(row["changed_at"])),
                 is_superseded=True,
             )
-
-
-def _replace_prediction_documents(
-    connection: sqlite3.Connection,
-    prediction_id: int,
-) -> None:
-    connection.execute(
-        "DELETE FROM prediction_search WHERE prediction_id = ?",
-        (prediction_id,),
-    )
-    _insert_documents(
-        connection,
-        project_prediction_documents(connection, prediction_id),
-    )
 
 
 def _insert_documents(

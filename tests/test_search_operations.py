@@ -477,16 +477,25 @@ def test_search_reads_under_a_reserved_lock_and_reports_an_exclusive_lock(
     second.close()
 
 
+@pytest.mark.parametrize("refresh_retained", [False, True])
 def test_deleting_an_untouched_prediction_removes_its_search_documents(
     tmp_path,
+    refresh_retained,
 ) -> None:
     database = Database.open(tmp_path / "reckonsolve.sqlite3")
     operations = _operations(database)
     created = create_binary(operations, "Disposable searchable forecast", 50)
+    retained = create_binary(operations, "Retained searchable forecast", 55)
     assert _matching_ids(operations.search_predictions("disposable")) == [
         created.prediction_id
     ]
 
+    if refresh_retained:
+        # Include a live owner in the same refresh as the disappearing owner.
+        database._require_connection().execute(
+            "INSERT INTO search_dirty_predictions (prediction_id) VALUES (?)",
+            (retained.prediction_id,),
+        )
     operations.delete_prediction(
         created.prediction_id,
         expected_revision_id=created.current_revision_id,
@@ -495,6 +504,9 @@ def test_deleting_an_untouched_prediction_removes_its_search_documents(
     )
 
     assert operations.search_predictions("disposable").hits == ()
+    assert _matching_ids(operations.search_predictions("searchable")) == [
+        retained.prediction_id
+    ]
     database.check_search_index()
     database.close()
 

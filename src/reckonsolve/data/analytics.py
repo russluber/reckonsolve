@@ -25,7 +25,8 @@ from reckonsolve.domain.quantiles import (
 )
 from reckonsolve.domain.tags import TagLibraryItem
 
-from .database import Database, id_batches
+from .batches import id_batches
+from .database import Database
 from .forecast_contracts import (
     map_stored_contract,
     select_supported_contract,
@@ -178,9 +179,28 @@ def _available_tags(
     )
 
 
+def _scoring_rows(
+    connection: sqlite3.Connection, sql: str, prediction_ids: tuple[int, ...] | None
+) -> list[sqlite3.Row]:
+    """Reports keep resolution order. Journal looks up a selected page by ID."""
+    if prediction_ids is None:
+        return connection.execute(sql + " ORDER BY r.resolved_at, r.id").fetchall()
+    rows = []
+    for batch in id_batches(connection, prediction_ids):
+        placeholders = ", ".join("?" for _ in batch)
+        rows.extend(connection.execute(sql + f" AND p.id IN ({placeholders})", batch))
+    return rows
+
+
 def _load_trajectory_source(
-    connection: sqlite3.Connection, tags: dict[int, list[str]], tag: str | None = None
+    connection: sqlite3.Connection,
+    tags: dict[int, list[str]],
+    tag: str | None = None,
+    *,
+    prediction_ids: tuple[int, ...] | None = None,
 ) -> TrajectoryAnalyticsSource:
+    if prediction_ids == ():
+        return TrajectoryAnalyticsSource(records=())
     if (
         connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' "
@@ -189,22 +209,23 @@ def _load_trajectory_source(
         is None
     ):
         return TrajectoryAnalyticsSource(records=())
-    rows = connection.execute(
+    rows = _scoring_rows(
+        connection,
         """
-        SELECT prediction.id AS prediction_id, prediction.question, prediction.prediction_type,
+        SELECT p.id AS prediction_id, p.question, p.prediction_type,
                contract.forecast_model, contract.scoring_contract, contract.forecast_deadline_at
-        FROM predictions AS prediction
+        FROM predictions AS p
         JOIN prediction_forecast_contracts AS contract
-            ON contract.prediction_id = prediction.id
+            ON contract.prediction_id = p.id
             AND contract.forecast_model = 'binary-trajectory-v1'
             AND contract.scoring_contract = 'binary-trajectory-brier-v1'
-        JOIN resolutions AS resolution
-            ON resolution.prediction_id = prediction.id
-        WHERE prediction.prediction_type = 'binary'
-            AND prediction.status = 'resolved'
-        ORDER BY resolution.resolved_at, resolution.id
-        """
-    ).fetchall()
+        JOIN resolutions AS r
+            ON r.prediction_id = p.id
+        WHERE p.prediction_type = 'binary'
+            AND p.status = 'resolved'
+        """,
+        prediction_ids,
+    )
     available = _available_tags(rows, tags) if tag is not None else None
     if tag is not None:
         rows = [r for r in rows if tag in tags.get(r["prediction_id"], ())]
@@ -251,8 +272,12 @@ def _load_quantile_source(
     tags: dict[int, list[str]],
     tag: str | None = None,
     unit: str | None = None,
+    *,
+    prediction_ids: tuple[int, ...] | None = None,
 ) -> QuantileAnalyticsSource:
     # Historical fixture schemas have no prospective Numeric tables.
+    if prediction_ids == ():
+        return QuantileAnalyticsSource(records=())
     if (
         connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' "
@@ -261,7 +286,8 @@ def _load_quantile_source(
         is None
     ):
         return QuantileAnalyticsSource(records=())
-    rows = connection.execute(
+    rows = _scoring_rows(
+        connection,
         """
         SELECT p.id AS prediction_id, p.question, p.prediction_type,
                p.numeric_unit, p.numeric_precision, d.value_constraint,
@@ -273,9 +299,9 @@ def _load_quantile_source(
         WHERE p.status = 'resolved' AND p.prediction_type = 'numeric'
           AND c.forecast_model = 'numeric-quantiles-5-v2'
           AND c.scoring_contract = 'numeric-wis-v1'
-        ORDER BY r.resolved_at, r.id
-        """
-    ).fetchall()
+        """,
+        prediction_ids,
+    )
     available_tags = available_units = None
     if tag is not None or unit is not None:
         available_tags = _available_tags(rows, tags)

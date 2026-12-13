@@ -19,7 +19,6 @@ from reckonsolve.domain.one_shot import (
 )
 from reckonsolve.domain.predictions import (
     BinaryOutcome,
-    JournalCorrection,
     NewJournalCorrection,
     NewJournalEntry,
     PostmortemCompletion,
@@ -28,6 +27,7 @@ from reckonsolve.domain.predictions import (
     _optional_text,
 )
 
+from .batches import read_journal_corrections
 from .database import Database
 from .forecast_contracts import select_forecast_contract
 from .m56_migration import SNAPSHOT_FIELDS
@@ -93,30 +93,22 @@ class OneShotRepository:
             and not record.corrections
             and not changes
         )
-        untouched = (
-            untouched
-            and connection.execute(
-                "SELECT 1 FROM journal_entries WHERE prediction_id = ?", (identifier,)
-            ).fetchone()
-            is None
+        entries = connection.execute(
+            "SELECT * FROM journal_entries WHERE prediction_id = ? ORDER BY id",
+            (identifier,),
+        ).fetchall()
+        untouched = untouched and not entries
+        corrections = (
+            read_journal_corrections(connection, identifier) if entries else {}
         )
         journals = tuple(
             OneShotJournal(
                 r["id"],
                 parse_utc(r["created_at"]),
                 r["body"],
-                tuple(
-                    JournalCorrection(c["id"], c["body"], parse_utc(c["corrected_at"]))
-                    for c in connection.execute(
-                        "SELECT * FROM journal_entry_corrections WHERE journal_entry_id = ? ORDER BY sequence",
-                        (r["id"],),
-                    )
-                ),
+                corrections.get(r["id"], ()),
             )
-            for r in connection.execute(
-                "SELECT * FROM journal_entries WHERE prediction_id = ? ORDER BY id",
-                (identifier,),
-            )
+            for r in entries
         )
         completion_row = connection.execute(
             "SELECT id, completed_at FROM postmortem_completions WHERE prediction_id = ?",

@@ -27,6 +27,9 @@ def read_archive(
         return ()
     rows = connection.execute("""
         SELECT p.*, c.forecast_model, c.scoring_contract, c.forecast_deadline_at,
+               a.resolved_at, a.actual_scaled, a.postmortem, s.id AS skipped,
+               EXISTS (SELECT 1 FROM numeric_quantile_resolution_corrections
+                       WHERE numeric_resolution_id = a.id) AS corrected,
                r.created_at AS revision_at,
                r.q05_scaled, r.q25_scaled, r.q50_scaled, r.q75_scaled, r.q95_scaled,
                (SELECT MAX(created_at) FROM forecast_reviews WHERE prediction_id = p.id) AS review_at,
@@ -34,17 +37,26 @@ def read_archive(
         FROM predictions p
         JOIN prediction_forecast_contracts c ON c.prediction_id = p.id
         JOIN numeric_quantile_revisions r ON r.prediction_id = p.id
+        LEFT JOIN numeric_resolutions a ON a.prediction_id = p.id
+        LEFT JOIN postmortem_completions s ON s.prediction_id = p.id
         WHERE c.forecast_model = 'numeric-quantiles-5-v2'
           AND r.sequence = (SELECT MAX(sequence) FROM numeric_quantile_revisions WHERE prediction_id = p.id)
         ORDER BY p.created_at DESC, p.id DESC
     """).fetchall()
+    # Uncorrected summaries need no scoring anchor or revision chain.
+    # Retain full domain replay for the corrections that determine current facts.
     histories = read_numeric_histories(
-        connection, tuple(row["id"] for row in rows if row["status"] == "resolved")
+        connection, tuple(row["id"] for row in rows if row["corrected"])
     )
     result = []
     for row in rows:
-        history = histories.get(row["id"])
-        resolution = history.effective if history else None
+        actual = None
+        postmortem = row["postmortem"]
+        if row["corrected"]:
+            resolution = histories[row["id"]].effective
+            actual, postmortem = resolution.actual_value, resolution.postmortem
+        elif row["actual_scaled"] is not None:
+            actual = FixedPrecisionValue(row["actual_scaled"], row["numeric_precision"])
         tags = tuple(tags_by_prediction.get(row["id"], ()))
         result.append(
             PredictionBrowserItem(
@@ -60,17 +72,15 @@ def read_archive(
                 latest_review_at=parse_utc(row["review_at"])
                 if row["review_at"]
                 else None,
-                terminal_decision_at=resolution.resolved_at
-                if resolution
+                terminal_decision_at=parse_utc(row["resolved_at"])
+                if row["resolved_at"]
                 else (parse_utc(row["invalid_at"]) if row["invalid_at"] else None),
                 tags=tags,
                 prediction_type=PredictionType.NUMERIC,
                 numeric_unit=row["numeric_unit"],
-                numeric_actual_value=resolution.actual_value if resolution else None,
+                numeric_actual_value=actual,
                 needs_postmortem=bool(
-                    history
-                    and not resolution.postmortem
-                    and history.postmortem_completion is None
+                    row["resolved_at"] and not postmortem and row["skipped"] is None
                 ),
                 forecast_contract=map_stored_contract(row),
                 numeric_quantiles=FiveQuantiles(

@@ -103,9 +103,9 @@ def test_four_contracts_share_one_recent_activity_order_and_explicit_scope(stora
 def test_journal_entries_advance_activity_without_becoming_reviews(storage):
     _database, clock, operations = storage
     older = create(operations, PredictionType.BINARY)
-    clock.instant += timedelta(minutes=1)
+    clock.instant += timedelta(microseconds=1)
     newer = create(operations, PredictionType.NUMERIC)
-    clock.instant += timedelta(minutes=1)
+    clock.instant += timedelta(microseconds=1)
     operations.add_journal_entry(
         older.prediction_id,
         "New reasoning passage",
@@ -135,6 +135,38 @@ def test_journal_entries_advance_activity_without_becoming_reviews(storage):
         operations.journal.query(JournalRequest()).rows[0].prediction.prediction_id
         == older.prediction_id
     )
+
+
+def test_current_question_keeps_creation_time_and_historical_match_keeps_change_time(
+    storage,
+):
+    _, clock, operations = storage
+    original = create_binary(operations, "Original wording", 60)
+    clock.instant += timedelta(hours=1)
+    operations.update_metadata(
+        original.prediction_id,
+        question="Replacement wording",
+        background=None,
+        resolution_criteria=None,
+        forecast_deadline=original.forecast_deadline,
+        expected_resolution=None,
+        tags=(),
+        expected_metadata_version=original.metadata_version,
+        confirm_meaning_change=True,
+    )
+    query = operations.journal.query
+    assert query(JournalRequest(text="Original")).total == 0
+    for term, historical in [("Original", True), ("Replacement", False)]:
+        row = query(JournalRequest(text=term, include_history=True)).rows[0]
+        assert row.current_question_at == row.last_active == original.created_at
+        (fragment,) = row.matches
+        assert fragment.document.is_superseded is historical
+        assert fragment.document.occurred_at == (
+            clock.instant if historical else original.created_at
+        )
+        assert operations.journal.resolve_passage(
+            original.prediction_id, fragment.document
+        ) == (fragment.document, False)
 
 
 @pytest.mark.parametrize("kind", tuple(PredictionType))

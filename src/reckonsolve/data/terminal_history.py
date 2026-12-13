@@ -31,7 +31,8 @@ from reckonsolve.domain.predictions import (
 )
 from reckonsolve.domain.quantiles import NumericValueConstraint, QuantileDefinition
 
-from .database import Database, id_batches
+from .batches import id_batches
+from .database import Database
 from .forecast_contracts import (
     binary_corrections_relation,
     numeric_corrections_relation,

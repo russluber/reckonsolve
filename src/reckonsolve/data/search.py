@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from reckonsolve.clock import parse_utc
+from reckonsolve.domain.browser import PredictionBrowserSnapshot
 from reckonsolve.domain.predictions import (
     BinaryOutcome,
     PredictionStatus,
@@ -432,7 +433,7 @@ def read_search_candidates(
     *,
     include_superseded: bool,
     one_shots: dict,
-    prediction_snapshots: dict[int, SearchPrediction] | None = None,
+    browser: PredictionBrowserSnapshot | None = None,
 ) -> tuple[
     dict[int, SearchPrediction], tuple[SearchFragmentCandidate, ...], tuple[str, ...]
 ]:
@@ -501,28 +502,45 @@ def read_search_candidates(
     prediction_ids = sorted(
         {candidate.document.prediction_id for candidate in candidates.values()}
     )
-    predictions = (
-        _select_predictions(connection, prediction_ids, one_shots)
-        if prediction_snapshots is None
-        else {
-            identifier: prediction_snapshots[identifier]
-            for identifier in prediction_ids
-        }
-    )
-    available_tags = tuple(
-        str(row[0])
-        for row in connection.execute(
-            """
-            SELECT display_name
-            FROM tags
-            WHERE EXISTS (
-                SELECT 1 FROM prediction_tags
-                WHERE prediction_tags.tag_id = tags.id
+    if browser is None:
+        predictions = _select_predictions(connection, prediction_ids, one_shots)
+        available_tags = tuple(
+            str(row[0])
+            for row in connection.execute(
+                """
+                SELECT display_name
+                FROM tags
+                WHERE EXISTS (
+                    SELECT 1 FROM prediction_tags
+                    WHERE prediction_tags.tag_id = tags.id
+                )
+                ORDER BY normalized_name, id
+                """
+            ).fetchall()
+        )
+    else:
+        # Journal already has current summaries. Only materialize search facts
+        # for owners with at least one candidate fragment.
+        wanted = set(prediction_ids)
+        predictions = {
+            item.prediction_id: SearchPrediction(
+                prediction_id=item.prediction_id,
+                question=item.question,
+                prediction_type=item.prediction_type,
+                status=item.status,
+                created_at=item.created_at,
+                forecast_deadline=item.forecast_deadline,
+                tags=item.tags,
+                forecast_contract=item.forecast_contract,
             )
-            ORDER BY normalized_name, id
-            """
-        ).fetchall()
-    )
+            for item in browser.predictions
+            if item.prediction_id in wanted
+        }
+        if len(predictions) != len(wanted):
+            raise SearchIndexRepairRequiredError(
+                "Search refers to a missing Prediction."
+            )
+        available_tags = browser.available_tags
     fragment_candidates = []
     for candidate in candidates.values():
         normalized = normalize_search_literal(candidate.document.text)

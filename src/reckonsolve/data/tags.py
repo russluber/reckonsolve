@@ -12,7 +12,8 @@ from reckonsolve.domain.tags import (
     TagRenamePreview,
 )
 
-from .database import Database, id_batches
+from .batches import id_batches
+from .database import Database
 
 
 class TagNotFoundError(RuntimeError):

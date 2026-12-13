@@ -343,14 +343,3 @@ class Database:
         if self._connection is None:
             raise DatabaseClosedError("The database is closed.")
         return self._connection
-
-
-def id_batches(
-    connection: sqlite3.Connection, ids: tuple[int, ...]
-) -> Iterator[tuple[int, ...]]:
-    # Leave one binding for the target tag or timestamp.
-    limit = max(
-        1, min(500, connection.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER) - 1)
-    )
-    for start in range(0, len(ids), limit):
-        yield ids[start : start + limit]

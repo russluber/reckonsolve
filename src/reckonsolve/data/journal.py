@@ -9,8 +9,9 @@ from reckonsolve.domain.analytics import (
     QuantileAnalyticsSource,
     TrajectoryAnalyticsSource,
 )
-from reckonsolve.domain.browser import PredictionBrowserSnapshot
+from reckonsolve.domain.browser import PredictionBrowserItem, PredictionBrowserSnapshot
 from reckonsolve.domain.one_shot import OneShotRecord
+from reckonsolve.domain.predictions import PredictionStatus, PredictionType
 from reckonsolve.domain.search import (
     ParsedSearchText,
     SearchDocument,
@@ -33,11 +34,8 @@ from .search_index import project_prediction_documents
 @dataclass(frozen=True, slots=True)
 class JournalSource:
     browser: PredictionBrowserSnapshot
-    trajectory: TrajectoryAnalyticsSource
-    numeric: QuantileAnalyticsSource
     one_shots: dict[int, OneShotRecord]
     activity: dict[int, datetime]
-    question_dates: dict[int, datetime]
     search_predictions: dict[int, SearchPrediction]
     candidates: tuple[SearchFragmentCandidate, ...]
     tags: tuple[str, ...]
@@ -107,44 +105,17 @@ class JournalRepository:
         records = {}
         with self.database.read_snapshot(one_shots=records) as connection:
             browser = read_browser_snapshot(connection, one_shots=records)
-            snapshots = {
-                item.prediction_id: SearchPrediction(
-                    prediction_id=item.prediction_id,
-                    question=item.question,
-                    prediction_type=item.prediction_type,
-                    status=item.status,
-                    created_at=item.created_at,
-                    forecast_deadline=item.forecast_deadline,
-                    tags=item.tags,
-                    forecast_contract=item.forecast_contract,
-                )
-                for item in browser.predictions
-            }
-            predictions, candidates, _ = (
-                read_search_candidates(
-                    connection,
-                    parsed,
-                    include_superseded=include_history,
-                    prediction_snapshots=snapshots,
-                    one_shots=records,
-                )
-                if not parsed.is_blank
-                else ({}, (), ())
+            predictions, candidates, _ = read_search_candidates(
+                connection,
+                parsed,
+                include_superseded=include_history,
+                browser=browser,
+                one_shots=records,
             )
-            question_dates = {
-                row[0]: parse_utc(row[1])
-                for row in connection.execute("""SELECT prediction_id, occurred_at
-                    FROM prediction_search WHERE source_kind = 'question'
-                    AND is_superseded = 0 AND occurred_at IS NOT NULL""")
-            }
-            tags = {item.prediction_id: list(item.tags) for item in browser.predictions}
             return JournalSource(
                 browser,
-                _load_trajectory_source(connection, tags),
-                _load_quantile_source(connection, tags),
                 records,
                 read_activity(connection),
-                question_dates,
                 predictions,
                 candidates,
                 tuple(
@@ -153,6 +124,33 @@ class JournalRepository:
                         "SELECT display_name FROM tags ORDER BY normalized_name, id"
                     )
                 ),
+            )
+
+    def read_scoring(
+        self, items: tuple[PredictionBrowserItem, ...]
+    ) -> tuple[TrajectoryAnalyticsSource, QuantileAnalyticsSource]:
+        """Load Adaptive inputs only for visible resolved rows in the read group."""
+        resolved = tuple(
+            item
+            for item in items
+            if item.status is PredictionStatus.RESOLVED
+            and not item.forecast_contract.is_one_shot
+        )
+        binary = tuple(
+            item.prediction_id
+            for item in resolved
+            if item.prediction_type is PredictionType.BINARY
+        )
+        numeric = tuple(
+            item.prediction_id
+            for item in resolved
+            if item.prediction_type is PredictionType.NUMERIC
+        )
+        tags = {item.prediction_id: list(item.tags) for item in resolved}
+        with self.database.read_snapshot() as connection:
+            return (
+                _load_trajectory_source(connection, tags, prediction_ids=binary),
+                _load_quantile_source(connection, tags, prediction_ids=numeric),
             )
 
     def suggest(self, parsed: ParsedSearchText, *, include_history: bool) -> str | None:
@@ -164,7 +162,7 @@ class JournalRepository:
 
 def read_activity(connection: sqlite3.Connection) -> dict[int, datetime]:
     """Derive qualifying work; repair timestamps never substitute for activity."""
-    events = connection.execute(f"""
+    events = f"""
         SELECT id, created_at FROM predictions
         UNION ALL SELECT prediction_id, created_at FROM forecast_revisions
         UNION ALL SELECT prediction_id, created_at FROM numeric_quantile_revisions
@@ -177,17 +175,19 @@ def read_activity(connection: sqlite3.Connection) -> dict[int, datetime]:
             WHERE old_postmortem IS NULL AND new_postmortem IS NOT NULL
         UNION ALL SELECT prediction_id, corrected_at FROM {numeric_corrections_relation(connection)}
             WHERE old_postmortem IS NULL AND new_postmortem IS NOT NULL
-    """).fetchall()
+    """
     if any(
         row[1] == "source_action"
         for row in connection.execute("PRAGMA table_info(one_shot_corrections)")
     ):
-        events += connection.execute("""SELECT prediction_id, corrected_at
+        events += """UNION ALL SELECT prediction_id, corrected_at
             FROM one_shot_corrections WHERE source_action = 'postmortem'
-            AND old_postmortem IS NULL AND new_postmortem IS NOT NULL""").fetchall()
-    result = {}
-    for identifier, timestamp in events:
-        instant = parse_utc(timestamp)
-        if identifier not in result or instant > result[identifier]:
-            result[identifier] = instant
-    return result
+            AND old_postmortem IS NULL AND new_postmortem IS NOT NULL"""
+    # The supported schemas store every qualifying instant as fixed-width
+    # UTC text with six fractional digits. Lexical MAX preserves microseconds.
+    return {
+        identifier: parse_utc(timestamp)
+        for identifier, timestamp in connection.execute(
+            f"SELECT id, MAX(created_at) FROM ({events}) GROUP BY id"
+        )
+    }

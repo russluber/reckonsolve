@@ -17,6 +17,8 @@ The first journal open with this source preserves a verified recovery copy befor
 - Read settings, tags, forecasts, reports and CSV data without reserving SQLite's writer slot. Validate One-Shot histories in groups and reuse the results within each read.
 - Keep desktop Detail and CLI `show` consistent when another process saves a correction. CLI `list` and `search` reuse their results for attention labels.
 - Filter Tag Manager locally as you type and refresh stale selections before confirming a change.
+- Load Adaptive scoring histories for the visible Journal page while keeping the full match count and sort order.
+- Read Journal corrections together for each Prediction and refresh search results in batches after changes to shared tags.
 
 ### Documentation
 

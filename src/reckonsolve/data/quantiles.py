@@ -16,7 +16,6 @@ from reckonsolve.domain.forecast_contracts import (
 from reckonsolve.domain.predictions import (
     FixedPrecisionValue,
     Invalidation,
-    JournalCorrection,
     NewForecastReview,
     NewJournalCorrection,
     NewJournalEntry,
@@ -37,6 +36,7 @@ from reckonsolve.domain.quantiles import (
 )
 from reckonsolve.domain.timeline import order_timeline
 
+from .batches import read_journal_corrections
 from .database import Database
 from .forecast_contracts import (
     ForecastContractIntegrityError,
@@ -540,6 +540,7 @@ def read_timeline(
         QuantileTimelineEvent("forecast", r.revision_id, r, r.created_at, r.rationale)
         for r in revisions
     ]
+    corrections_by_entry = read_journal_corrections(connection, prediction_id)
     for kind, table, field in (
         ("journal", "journal_entries", "body"),
         ("review", "forecast_reviews", "note"),
@@ -548,15 +549,9 @@ def read_timeline(
             f"SELECT * FROM {table} WHERE prediction_id = ? ORDER BY id",
             (prediction_id,),
         ):
-            corrections = ()
-            if kind == "journal":
-                corrections = tuple(
-                    JournalCorrection(c["id"], c["body"], parse_utc(c["corrected_at"]))
-                    for c in connection.execute(
-                        "SELECT * FROM journal_entry_corrections WHERE journal_entry_id = ? ORDER BY sequence",
-                        (row["id"],),
-                    )
-                )
+            corrections = (
+                corrections_by_entry.get(row["id"], ()) if kind == "journal" else ()
+            )
             events.append(
                 QuantileTimelineEvent(
                     kind,

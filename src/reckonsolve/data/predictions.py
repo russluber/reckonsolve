@@ -52,6 +52,7 @@ from reckonsolve.domain.predictions import (
 )
 from reckonsolve.domain.timeline import order_timeline
 
+from .batches import map_journal_correction, read_journal_corrections
 from .database import Database
 from .forecast_contracts import (
     binary_contract_columns,
@@ -724,19 +725,11 @@ class PredictionRepository:
                 """,
                 (prediction_id,),
             ).fetchall()
-            correction_rows = connection.execute(
-                """
-                SELECT
-                    id,
-                    journal_entry_id,
-                    body,
-                    corrected_at
-                FROM journal_entry_corrections
-                WHERE prediction_id = ?
-                ORDER BY journal_entry_id, sequence
-                """,
-                (prediction_id,),
-            ).fetchall()
+            corrections_by_entry = (
+                read_journal_corrections(connection, prediction_id)
+                if journal_rows
+                else {}
+            )
             review_rows = (
                 connection.execute(
                     """
@@ -755,12 +748,6 @@ class PredictionRepository:
                 ).fetchall()
                 if _has_forecast_reviews(connection)
                 else ()
-            )
-
-        corrections_by_entry: dict[int, list[JournalCorrection]] = {}
-        for row in correction_rows:
-            corrections_by_entry.setdefault(int(row["journal_entry_id"]), []).append(
-                _map_journal_correction(row)
             )
 
         events: list[TimelineEvent] = []
@@ -784,7 +771,7 @@ class PredictionRepository:
             events.append(
                 _map_journal_event(
                     row,
-                    tuple(corrections_by_entry.get(entry_id, ())),
+                    corrections_by_entry.get(entry_id, ()),
                 )
             )
         for row in review_rows:
@@ -1514,15 +1501,7 @@ def _select_journal_event(
     ).fetchall()
     return _map_journal_event(
         row,
-        tuple(_map_journal_correction(item) for item in correction_rows),
-    )
-
-
-def _map_journal_correction(row: sqlite3.Row) -> JournalCorrection:
-    return JournalCorrection(
-        correction_id=int(row["id"]),
-        body=str(row["body"]),
-        corrected_at=parse_utc(str(row["corrected_at"])),
+        tuple(map_journal_correction(item) for item in correction_rows),
     )
 
 

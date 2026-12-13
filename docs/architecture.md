@@ -216,6 +216,14 @@ a successful empty result. See [ADR 0013](decisions/0013-rebuildable-sqlite-fts5
 
 Startup compares every projected field and duplicate count one Prediction at a
 time. Search refuses an unready index. Ordinary reads never repair it.
+When a write affects multiple Predictions, search refresh deletes old fragments
+in bounded groups and recreates them in Prediction ID order. The write also
+clears the corresponding dirty markers and records the new document count.
+An error rolls back both the canonical change and the projection.
+
+Detail and search projection use `data/batches.py` to load Journal corrections
+through the Prediction's entry IDs. Each chain stays in sequence order and
+retains its original entry's Timeline position and forecast anchor.
 
 Desktop Detail navigation and CLI `show` load the Prediction and its sections
 in one read session. `application/detail.py` derives the chart and score from
@@ -225,14 +233,16 @@ clock and threshold as filtering. Tag Manager filters its loaded library
 locally and checks the current selection against a fresh preview before
 confirmation. Writes still recheck the full preview inside the transaction.
 
-Journal admits the entire archive, then applies text matching and structured
-filters in a checked read. The repository supplies canonical source/version
-targets, and `application/journal.py` produces the bounded rows and matching
-Prediction count. It uses the same eligible scoring forecasts as Detail.
-`data/journal.py` derives Last active from substantive committed events and
-One-Shot correction provenance. Forecast freshness and the effective reflection
-queue use their own rules. Journal entries keep their original position through
-text correction.
+Journal checks the entire archive, then filters, ranks and counts all matches
+before applying the page limit. The same snapshot supplies the visible resolved
+Adaptive Predictions' scoring histories and any spelling suggestion. Journal
+uses the same scoring rules as Detail. The current Question uses the Prediction's
+creation time. Historical matches retain their source versions and change times.
+
+`data/journal.py` selects the latest qualifying activity per Prediction in
+SQLite. The fixed-width UTC timestamps sort in chronological order through
+microseconds. The event list keeps the One-Shot Postmortem provenance check.
+Forecast freshness and the effective reflection queue use their own rules.
 
 Performance admits the whole archive in `AnalyticsRepository.get_performance_sources`
 and loads the canonical sources and tags in one checked read snapshot.

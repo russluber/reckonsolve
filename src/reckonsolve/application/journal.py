@@ -1,7 +1,7 @@
 """Assemble faithful Journal rows using shared lifecycle and scoring rules."""
 
 from dataclasses import replace
-from datetime import tzinfo
+from datetime import datetime, tzinfo
 
 from reckonsolve.analytics.quantiles import resolved_quantile_scorecard
 from reckonsolve.analytics.trajectory import trajectory_scorecard
@@ -13,7 +13,12 @@ from reckonsolve.data.journal import (
     JournalSource,
 )
 from reckonsolve.data.search_index import SearchIndexBusyError, SearchIndexError
+from reckonsolve.domain.analytics import (
+    QuantileAnalyticsSource,
+    TrajectoryAnalyticsSource,
+)
 from reckonsolve.domain.browser import (
+    PredictionBrowserItem,
     classify_archive_items,
     matches_archive_query,
     sort_archive_items,
@@ -28,6 +33,7 @@ from reckonsolve.domain.journal import (
 from reckonsolve.domain.one_shot import OneShotSourceAction
 from reckonsolve.domain.predictions import PredictionStatus
 from reckonsolve.domain.search import (
+    ParsedSearchText,
     SearchFragmentHit,
     _fragment_rank_key,
     parse_search_text,
@@ -72,9 +78,20 @@ class JournalOperations:
         parsed = parse_search_text(request.text)
         now = as_utc(self.clock.now())
         try:
-            source = self.repository.read(
-                parsed, include_history=request.include_history
-            )
+            with self.database.read_group():
+                source = self.repository.read(
+                    parsed, include_history=request.include_history
+                )
+                items = self._select_items(request, source, parsed, now)
+                visible_items = items[: request.limit]
+                trajectory, numeric = self.repository.read_scoring(visible_items)
+                suggestion = (
+                    self.repository.suggest(
+                        parsed, include_history=request.include_history
+                    )
+                    if not visible_items and not parsed.is_blank
+                    else None
+                )
         except SearchIndexBusyError as error:
             raise DatabaseBusyError(
                 "The database is busy. Try again in a moment."
@@ -83,63 +100,8 @@ class JournalOperations:
             raise SearchUnavailableError(
                 "The derived search projection needs repair before retrieving Journal results."
             ) from error
-        items = classify_archive_items(
-            source.browser.predictions,
-            current_date=now.astimezone(self.local_timezone).date(),
-            now=now,
-        )
-        items = tuple(
-            item
-            for item in items
-            if (
-                (
-                    request.view is not JournalView.UNRESOLVED
-                    or item.status in (PredictionStatus.OPEN, PredictionStatus.LOCKED)
-                )
-                and (
-                    request.view is not JournalView.NEEDS_POSTMORTEM
-                    or item.needs_postmortem
-                )
-                and matches_archive_query(
-                    item,
-                    request.filters,
-                    now=now,
-                    current_date=now.astimezone(self.local_timezone).date(),
-                    stale_threshold_days=14,
-                    local_timezone=self.local_timezone,
-                )
-            )
-        )
-        hits = ()
-        if not parsed.is_blank:
-            allowed = {item.prediction_id for item in items}
-            hits = rank_search_candidates(
-                parsed,
-                request.match_mode,
-                {
-                    key: value
-                    for key, value in source.search_predictions.items()
-                    if key in allowed
-                },
-                source.candidates,
-            )
-            indexed = {item.prediction_id: item for item in items}
-            items = tuple(indexed[hit.prediction.prediction_id] for hit in hits)
-        total = len(items)
-        if request.sort == RECENTLY_ACTIVE:
-            items = tuple(
-                sorted(
-                    items,
-                    key=lambda item: (
-                        source.activity[item.prediction_id],
-                        item.prediction_id,
-                    ),
-                    reverse=True,
-                )
-            )
-        elif str(request.sort) != "relevance":
-            items = sort_archive_items(items, request.sort)
-        rows = self._rows(items[: request.limit], source)
+
+        rows = self._rows(visible_items, source, trajectory, numeric)
         visible = {row.prediction.prediction_id for row in rows}
         fragments = {}
         for candidate in sorted(
@@ -162,31 +124,85 @@ class JournalOperations:
             replace(row, matches=tuple(fragments.get(row.prediction.prediction_id, ())))
             for row in rows
         )
-        suggestion = None
-        if not rows and not parsed.is_blank:
-            try:
-                suggestion = self.repository.suggest(
-                    parsed, include_history=request.include_history
+        return JournalPage(request, rows, len(items), source.tags, parsed, suggestion)
+
+    def _select_items(
+        self,
+        request: JournalRequest,
+        source: JournalSource,
+        parsed: ParsedSearchText,
+        now: datetime,
+    ) -> tuple[PredictionBrowserItem, ...]:
+        """Filter and rank the complete candidate set before applying the page limit."""
+        current_date = now.astimezone(self.local_timezone).date()
+        items = classify_archive_items(
+            source.browser.predictions,
+            current_date=current_date,
+            now=now,
+        )
+        items = tuple(
+            item
+            for item in items
+            if (
+                (
+                    request.view is not JournalView.UNRESOLVED
+                    or item.status in (PredictionStatus.OPEN, PredictionStatus.LOCKED)
                 )
-            except SearchIndexBusyError as error:
-                raise DatabaseBusyError(
-                    "The database is busy. Try again in a moment."
-                ) from error
-            except SearchIndexError as error:
-                raise SearchUnavailableError(
-                    "The search projection needs repair before spelling assistance can complete."
-                ) from error
-        return JournalPage(request, rows, total, source.tags, parsed, suggestion)
+                and (
+                    request.view is not JournalView.NEEDS_POSTMORTEM
+                    or item.needs_postmortem
+                )
+                and matches_archive_query(
+                    item,
+                    request.filters,
+                    now=now,
+                    current_date=current_date,
+                    stale_threshold_days=14,
+                    local_timezone=self.local_timezone,
+                )
+            )
+        )
+        if not parsed.is_blank:
+            allowed = {item.prediction_id for item in items}
+            hits = rank_search_candidates(
+                parsed,
+                request.match_mode,
+                {
+                    key: value
+                    for key, value in source.search_predictions.items()
+                    if key in allowed
+                },
+                source.candidates,
+            )
+            indexed = {item.prediction_id: item for item in items}
+            items = tuple(indexed[hit.prediction.prediction_id] for hit in hits)
+        if request.sort == RECENTLY_ACTIVE:
+            items = tuple(
+                sorted(
+                    items,
+                    key=lambda item: (
+                        source.activity[item.prediction_id],
+                        item.prediction_id,
+                    ),
+                    reverse=True,
+                )
+            )
+        elif str(request.sort) != "relevance":
+            items = sort_archive_items(items, request.sort)
+        return items
 
     @staticmethod
-    def _rows(items, source: JournalSource) -> tuple[JournalRow, ...]:
+    def _rows(
+        items: tuple[PredictionBrowserItem, ...],
+        source: JournalSource,
+        trajectory: TrajectoryAnalyticsSource,
+        quantile: QuantileAnalyticsSource,
+    ) -> tuple[JournalRow, ...]:
         binary = {
-            record.revisions[0].prediction_id: record
-            for record in source.trajectory.records
+            record.revisions[0].prediction_id: record for record in trajectory.records
         }
         numeric = {
-            record.revisions[0].prediction_id: record
-            for record in source.numeric.records
+            record.revisions[0].prediction_id: record for record in quantile.records
         }
         rows = []
         for item in items:
@@ -197,7 +213,7 @@ class JournalOperations:
                 "Committed forecast",
                 item.probability_percent,
                 item.numeric_quantiles,
-                current_question_at=source.question_dates.get(identifier),
+                current_question_at=item.created_at,
             )
             if item.forecast_contract.is_one_shot:
                 record = source.one_shots[identifier]
