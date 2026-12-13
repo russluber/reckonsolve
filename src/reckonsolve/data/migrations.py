@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .forecast_contracts import check_forecast_contract_integrity
+from .identity_migration import build_identity_statements
 from .journal_migration import build_journal_statements
 from .m48_migration import M48_STATEMENTS
 from .m50_migration import build_m50_statements
@@ -3419,6 +3420,15 @@ MIGRATIONS += (
 )
 
 
+MIGRATIONS += (
+    Migration(
+        version=22,
+        name="preserve issued Prediction and tag identities",
+        statements=build_identity_statements(),
+    ),
+)
+
+
 def apply_migrations(
     connection: sqlite3.Connection,
     migrations: Sequence[Migration] = MIGRATIONS,
@@ -3431,7 +3441,7 @@ def apply_migrations(
     if any(migration.version == 21 for migration in ordered_migrations):
         validate_migration_source(connection, ordered_migrations)
         raise MigrationError(
-            "Schema 21 requires the recovery-backed desktop upgrade boundary."
+            "Schema 21 and later require the recovery-backed desktop upgrade boundary."
         )
 
     if connection.in_transaction:
@@ -3448,14 +3458,30 @@ def apply_migrations(
 
 
 def validate_migration_source(
-    connection: sqlite3.Connection, migrations: Sequence[Migration]
+    connection: sqlite3.Connection,
+    migrations: Sequence[Migration],
+    *,
+    one_shots: dict | None = None,
 ) -> int:
     """Read-only preflight before backup, confirmation or pending DDL."""
     ordered = tuple(migrations)
     _validate_registry(ordered)
     applied = _validated_applied_count(connection, ordered)
-    check_forecast_contract_integrity(connection)
+    check_forecast_contract_integrity(connection, one_shots=one_shots)
     return applied
+
+
+def validate_current_archive(
+    connection: sqlite3.Connection,
+    migrations: Sequence[Migration],
+    *,
+    one_shots: dict | None = None,
+) -> None:
+    """Require the entire expected history in the caller's snapshot."""
+    if validate_migration_source(connection, migrations, one_shots=one_shots) != len(
+        migrations
+    ):
+        raise MigrationError("The journal requires the desktop upgrade before use.")
 
 
 def _apply_migrations_in_transaction(
@@ -3475,7 +3501,7 @@ def _apply_migrations_in_transaction(
         )
     if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise MigrationError("A migration introduced a foreign-key violation.")
-    check_forecast_contract_integrity(connection)
+    validate_current_archive(connection, ordered)
 
 
 def current_schema_version(connection: sqlite3.Connection) -> int:
@@ -3513,16 +3539,17 @@ def _validated_applied_count(
 ) -> int:
     objects = connection.execute(
         """
-        SELECT name, type
+        SELECT name, type, sql
         FROM sqlite_schema
-        WHERE name NOT LIKE 'sqlite_%'
-        ORDER BY name
+        WHERE name IN ('schema_migrations', 'issued_ids')
         """
     ).fetchall()
     tracking_objects = [row for row in objects if row[0] == "schema_migrations"]
 
     if not tracking_objects:
-        if objects:
+        if connection.execute(
+            "SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' LIMIT 1"
+        ).fetchone():
             raise UnrecognizedDatabaseError(
                 "The selected database contains data but no Reckonsolve migration history."
             )
@@ -3533,17 +3560,9 @@ def _validated_applied_count(
             "The schema_migrations object is not a valid table."
         )
 
-    schema_row = connection.execute(
-        """
-        SELECT sql
-        FROM sqlite_schema
-        WHERE name = 'schema_migrations' AND type = 'table'
-        """
-    ).fetchone()
-    if (
-        schema_row is None
-        or schema_row[0] is None
-        or _normalize_sql(schema_row[0]) != _normalize_sql(MIGRATION_TABLE_SQL)
+    schema_sql = tracking_objects[0][2]
+    if schema_sql is None or _normalize_sql(schema_sql) != _normalize_sql(
+        MIGRATION_TABLE_SQL
     ):
         raise InvalidMigrationHistoryError(
             "The migration history table does not match the required schema."
@@ -3577,6 +3596,22 @@ def _validated_applied_count(
                 f"Migration {recorded_version} does not match this application build."
             )
 
+    has_counters = any(row[0] == "issued_ids" and row[1] == "table" for row in objects)
+    if has_counters != (len(history) >= 22):
+        raise InvalidMigrationHistoryError(
+            "Issued IDs do not match the migration history."
+        )
+    if has_counters:
+        valid = connection.execute("""
+            SELECT (SELECT last_id FROM issued_ids WHERE entity = 'predictions')
+                       >= coalesce((SELECT max(id) FROM predictions), 0)
+               AND (SELECT last_id FROM issued_ids WHERE entity = 'tags')
+                       >= coalesce((SELECT max(id) FROM tags), 0)
+        """).fetchone()[0]
+        if not valid:
+            raise InvalidMigrationHistoryError(
+                "The journal has inconsistent issued IDs."
+            )
     return len(history)
 
 

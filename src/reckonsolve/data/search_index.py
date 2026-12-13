@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from reckonsolve.clock import format_utc, parse_utc
 from reckonsolve.domain.search import (
@@ -13,6 +13,7 @@ from reckonsolve.domain.search import (
 )
 
 from .forecast_contracts import check_forecast_contract_integrity, quantile_tables_exist
+from .migrations import Migration, validate_current_archive
 
 SEARCH_PROJECTION_VERSION = 3
 
@@ -47,7 +48,9 @@ def require_fts5(connection: sqlite3.Connection) -> None:
         ) from error
 
 
-def initialize_search_index(connection: sqlite3.Connection) -> bool:
+def initialize_search_index(
+    connection: sqlite3.Connection, migrations: Sequence[Migration]
+) -> bool:
     """Bring a migrated search projection to its expected version before use."""
 
     object_names = _search_object_names(connection)
@@ -61,7 +64,7 @@ def initialize_search_index(connection: sqlite3.Connection) -> bool:
 
     connection.execute("BEGIN IMMEDIATE")
     try:
-        check_forecast_contract_integrity(connection)
+        validate_current_archive(connection, migrations)
         state = connection.execute(
             """
             SELECT projection_version, document_count

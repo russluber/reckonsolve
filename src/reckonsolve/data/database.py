@@ -14,6 +14,7 @@ from .migrations import (
     MigrationError,
     apply_migrations,
     current_schema_version,
+    validate_current_archive,
     validate_migration_source,
 )
 from .search_index import (
@@ -106,7 +107,7 @@ class Database:
                 apply_migrations(connection, migrations)
             if any(migration.version >= 16 for migration in migrations):
                 check_forecast_contract_integrity(connection)
-            search_enabled = initialize_search_index(connection)
+            search_enabled = initialize_search_index(connection, migrations)
         except BaseException:
             if connection is not None:
                 connection.close()
@@ -165,11 +166,11 @@ class Database:
 
         connection.execute("BEGIN IMMEDIATE")
         try:
-            check_forecast_contract_integrity(connection)
+            validate_current_archive(connection, self.migrations)
             yield connection
             # A stale process or lower-level caller must not introduce a retired
             # or malformed contract between startup and the next operation.
-            check_forecast_contract_integrity(connection)
+            validate_current_archive(connection, self.migrations)
             if self._search_enabled:
                 try:
                     refresh_pending_search_documents(connection)
@@ -198,15 +199,7 @@ class Database:
         connection.execute("PRAGMA query_only = ON")
         try:
             connection.execute("BEGIN")
-            from .migrations import _validated_applied_count
-
-            if _validated_applied_count(connection, self.migrations) != len(
-                self.migrations
-            ):
-                raise MigrationError(
-                    "The journal requires the desktop upgrade before retrieval."
-                )
-            check_forecast_contract_integrity(connection, one_shots=one_shots)
+            validate_current_archive(connection, self.migrations, one_shots=one_shots)
             yield connection
             connection.execute("COMMIT")
         except BaseException:
@@ -302,7 +295,7 @@ class Database:
             target.row_factory = sqlite3.Row
             try:
                 source.backup(target, pages=256, sleep=0.05)
-                check_forecast_contract_integrity(target)
+                validate_current_archive(target, self.migrations)
                 quick_check = target.execute("PRAGMA quick_check").fetchone()
                 if quick_check is None or quick_check[0] != "ok":
                     raise sqlite3.DatabaseError(
@@ -311,10 +304,6 @@ class Database:
                 if target.execute("PRAGMA foreign_key_check").fetchone() is not None:
                     raise sqlite3.DatabaseError(
                         "The completed backup failed its foreign-key check."
-                    )
-                if current_schema_version(target) != current_schema_version(source):
-                    raise sqlite3.DatabaseError(
-                        "The completed backup has an unexpected schema version."
                     )
             finally:
                 target.close()

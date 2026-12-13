@@ -35,6 +35,7 @@ from .one_shot_facts import OneShotRecord, _reported_columns, _snapshot, read_on
 from .predictions import (
     ForecastContextChangedError,
     _map_definition_change,
+    next_record_id,
     replace_tags,
     select_tags,
 )
@@ -282,10 +283,11 @@ class OneShotRepository:
             definition = request.definition
             identifier = connection.execute(
                 """INSERT INTO predictions
-                (question, prediction_type, status, created_at, updated_at, numeric_unit, numeric_precision,
+                (id, question, prediction_type, status, created_at, updated_at, numeric_unit, numeric_precision,
                  background, resolution_criteria, expected_resolution)
-                VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)""",
+                VALUES (?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?)""",
                 (
+                    next_record_id(connection, "predictions"),
                     request.question,
                     request.contract.prediction_type.value,
                     timestamp,

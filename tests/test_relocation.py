@@ -25,6 +25,7 @@ from reckonsolve.data.location_native import (
     LocationError,
     RuntimeLease,
 )
+from reckonsolve.data.migrations import MIGRATIONS
 from reckonsolve.data.relocation_snapshot import snapshot
 
 pytestmark = pytest.mark.skipif(
@@ -503,7 +504,7 @@ def test_supported_older_backup_still_upgrades_at_configured_location(relocation
     )
     try:
         assert restored.database.path == result.destination
-        assert restored.database.schema_version == 21
+        assert restored.database.schema_version == MIGRATIONS[-1].version
         assert list(folder.glob("*.pre-upgrade-*.sqlite3"))
     finally:
         restored.close()

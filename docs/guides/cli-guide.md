@@ -93,6 +93,8 @@ The matching GUI and CLI use the same active SQLite journal. Changes appear on t
 
 Use desktop **Settings** to [move your journal](user-guide.md#move-your-journal) or finish an interrupted move. The CLI refuses a pending move and reports the move record. Stable and development identities remain separate throughout.
 
+Before using the unreleased CLI with a v0.9.0 journal, follow the [update procedure](user-guide.md#adopt-the-redesigned-source). Even a command that only lists records opens the journal and can upgrade schema 21 to 22 after preserving a verified copy. The older CLI cannot reopen it.
+
 For an older supported journal that needs Saved View retirement review, open the updated desktop first. It shows the verified recovery location and asks for confirmation. Retired Saved View commands are rejected before opening the journal. Incompatible archives are refused before migration or repair. See [journal compatibility](user-guide.md#journal-compatibility).
 
 The CLI is designed for interactive use. JSON output, bulk mutations, synchronization, and a stable scripting API are outside current scope.

@@ -1,7 +1,8 @@
 # Reckonsolve architecture
 
-Reckonsolve v0.9.0 is a native Windows forecasting journal with a companion CLI.
-It uses SQLite schema 21, search projection 3 and relational CSV format 6. The
+Reckonsolve is a native Windows forecasting journal with a companion CLI.
+The unreleased source uses SQLite schema 22. Published v0.9.0 uses schema 21.
+Both use search projection 3 and relational CSV format 6. The
 [product specification](product-spec.md) governs behavior. The
 [decision records](decisions/README.md) explain technical choices, and the
 [archive](archive/README.md) records release evidence.
@@ -88,7 +89,7 @@ Paths in this table are relative to `src/reckonsolve/`.
 | Application operations | `application/predictions.py`, `application/quantiles.py`, `application/one_shot.py`, `application/reflection.py` | Model-aware writes, reviewed context, read models and expected-error translation. |
 | Domain | `domain/forecast_contracts.py`, `domain/predictions.py`, `domain/quantiles.py`, `domain/one_shot.py` | Closed identities, exact values and times, complete statements and lifecycle rules. |
 | Persistence | `data/database.py`, `data/migrations.py`, `data/predictions.py`, `data/quantiles.py`, `data/one_shot.py` | Connections, canonical history and checked read/write transactions. |
-| Admission and upgrade | `data/forecast_contracts.py`, `data/upgrade.py`, `data/journal_migration.py`, `data/writer_contract.py` | Compatibility gates, protected snapshots and stale-writer exclusion. |
+| Admission and upgrade | `data/forecast_contracts.py`, `data/upgrade.py`, `data/journal_migration.py`, `data/identity_migration.py`, `data/writer_contract.py` | Compatibility gates, protected snapshots, issued IDs and stale-writer exclusion. |
 | Retrieval | `application/journal.py`, `data/journal.py`, `data/search.py`, `data/search_index.py`, `data/tags.py` | Checked Journal facts, grouped matches and order, repair and tag transactions. |
 | Performance | `application/performance.py`, `data/analytics.py`, `analytics/` | Checked report inputs and separate pure score/calibration summaries. |
 | Desktop workspace | `ui/main_window.py`, `ui/workspace_state.py`, `ui/creation_task.py`, `ui/read_requests.py` | Source-aware navigation, guarded drafts and current-request publication. |
@@ -116,6 +117,13 @@ correction provenance. Persistent writer guards prevent an already-open older
 connection from writing after upgrade. See
 [ADR 0022](decisions/0022-reviewed-journal-upgrades-and-writer-guards.md).
 
+Schema 22 applies the same recovery protocol to schema 21 and earlier. It
+seeds separate Prediction and tag counters from the largest stored IDs and
+raises the required writer version to 22. The immediate transaction selects
+the next ID. An insert trigger advances the counter, so rollback undoes both
+changes. Deletion leaves the counter intact. See
+[ADR 0024](decisions/0024-preserve-issued-identities.md).
+
 ## 5. Canonical history and transactions
 
 The main runtime connection enables foreign keys and a bounded busy timeout.
@@ -134,6 +142,11 @@ original placement. Protected metadata changes append a Definition snapshot in
 the same write. Terminal corrections append audited facts and retain the
 recorded-at original. Guarded Delete removes only a revalidated untouched
 creation mistake and its eligible child rows.
+
+The shared archive check verifies the complete expected migration sequence,
+issued IDs and forecast contracts in the caller's transaction. Adaptive deletion
+loads the latest remaining same-type Adaptive detail before committing. A failed
+read rolls back the deletion.
 
 Update dirty search fragments with the canonical write, including tag-library
 changes across multiple Predictions. Build complete save responses inside the
@@ -242,8 +255,10 @@ describes the controls users see.
 
 ## 10. Backup, export, and private packaging
 
-`data/transfer.py` stages complete SQLite backups and export ZIPs before
-verified atomic replacement. The backup includes canonical data, settings and
+`data/database.py` verifies the completed temporary SQLite image against the
+full migration registry and forecast contracts, then checks SQLite integrity and
+foreign keys before atomic replacement. `data/transfer.py` delegates backup to
+that operation and stages and verifies export ZIPs. The backup includes issued IDs, canonical data, settings and
 derived search state, separate from the host bootstrap and presentation files.
 The analytical ZIP uses one checked snapshot. Its relational format-6 dictionary
 explains exact Numeric values, model identities and original/effective One-Shot

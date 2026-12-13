@@ -14,6 +14,7 @@ from reckonsolve.analytics.quantile_aggregate import (
 from reckonsolve.application.predictions import PredictionOperations
 from reckonsolve.data.analytics import AnalyticsRepository
 from reckonsolve.data.database import Database
+from reckonsolve.data.migrations import MIGRATIONS
 from reckonsolve.domain.analytics import QuantileAnalyticsSource
 from reckonsolve.domain.predictions import PredictionType
 from reckonsolve.domain.quantiles import NumericValueConstraint
@@ -488,4 +489,4 @@ def test_desktop_groups_responsive_tables_filters_and_rendering(
     assert report.sections[1].data.continuous.sample_size == 0
     assert not view.continuous.pair.isVisible()
     assert all(not s.isHidden() for s in screen.sections.values())
-    assert db.schema_version == 21
+    assert db.schema_version == MIGRATIONS[-1].version

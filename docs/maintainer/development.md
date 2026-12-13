@@ -97,7 +97,7 @@ and limit bypass. GitHub repository settings are user-owned.
 | Workspace returns, keyboard focus, filters and retrieval | `test_journal_workspace.py`, `test_journal_controls.py`, `test_journal_retrieval.py` |
 | Long Detail histories, terminal results and editing | `test_detail_finish.py` and the affected Prediction or mode/type UI test |
 | Report scope, separate sections and Settings | `test_performance_workspace.py` and `test_settings_ui.py` |
-| Writer exclusion, recovery and moves | `test_upgrade_protocol.py`, `test_relocation.py`, `test_relocation_ui.py` |
+| Identity, writer exclusion, recovery and moves | `test_prediction_identity.py`, `test_upgrade_protocol.py`, `test_data_transfer.py`, `test_relocation.py`, `test_relocation_ui.py` |
 
 For example, run `uv run pytest tests/test_prediction_creation_ui.py` for the
 creation form. Use the explicit helper imports in `tests/main_window_fakes.py`

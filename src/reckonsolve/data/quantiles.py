@@ -54,10 +54,20 @@ from .predictions import (
     LifecycleContextChangedError,
     LifecycleTransitionDisallowedError,
     PredictionDeletionDisallowedError,
+    next_record_id,
     replace_tags,
     select_tags,
 )
 from .terminal_history import _select_numeric_resolution_history
+
+
+def read_latest_prediction(connection: sqlite3.Connection) -> NumericPrediction | None:
+    row = connection.execute(
+        """SELECT id FROM predictions WHERE prediction_type = 'numeric'
+        AND id IN (SELECT prediction_id FROM prediction_forecast_contracts WHERE forecast_model = 'numeric-quantiles-5-v2')
+        ORDER BY created_at DESC, id DESC LIMIT 1"""
+    ).fetchone()
+    return None if row is None else read_prediction(connection, int(row[0]))
 
 
 def read_prediction(
@@ -213,10 +223,11 @@ class QuantilePredictionRepository:
             timestamp = format_utc(now)
             cursor = connection.execute(
                 """INSERT INTO predictions (
-                question, prediction_type, status, created_at, updated_at, numeric_unit,
+                id, question, prediction_type, status, created_at, updated_at, numeric_unit,
                 numeric_precision, background, resolution_criteria, expected_resolution
-                ) VALUES (?, 'numeric', 'open', ?, ?, ?, ?, ?, ?, ?)""",
+                ) VALUES (?, ?, 'numeric', 'open', ?, ?, ?, ?, ?, ?, ?)""",
                 (
+                    next_record_id(connection, "predictions"),
                     new.question,
                     timestamp,
                     timestamp,
@@ -428,8 +439,13 @@ class QuantilePredictionRepository:
         expected_revision_id: int,
         expected_metadata_version: int,
     ) -> NumericPrediction | None:
+        """Return the invalidated record or the remaining latest record on deletion."""
         reason = _optional_text(reason, "reason")
         with self._database.transaction() as connection:
+            if not connection.execute(
+                "SELECT 1 FROM predictions WHERE id = ?", (prediction_id,)
+            ).fetchone():
+                raise LifecycleContextChangedError
             current = read_prediction(connection, prediction_id)
             if (
                 current.current_revision.revision_id != expected_revision_id
@@ -443,18 +459,19 @@ class QuantilePredictionRepository:
                     raise PredictionDeletionDisallowedError(status.value)
                 if not current.deletion_allowed:
                     raise PredictionDeletionDisallowedError("meaningful_history")
-                connection.execute(
+                deleted = connection.execute(
                     "DELETE FROM predictions WHERE id = ?", (prediction_id,)
                 )
-            else:
-                if status not in (PredictionStatus.OPEN, PredictionStatus.LOCKED):
-                    raise LifecycleTransitionDisallowedError(status)
-                connection.execute(
-                    "INSERT INTO prediction_invalidations (prediction_id, invalidated_at, reason) VALUES (?, ?, ?)",
-                    (prediction_id, format_utc(now), reason),
-                )
-                return read_prediction(connection, prediction_id)
-        return None
+                if deleted.rowcount != 1:
+                    raise LifecycleContextChangedError
+                return read_latest_prediction(connection)
+            if status not in (PredictionStatus.OPEN, PredictionStatus.LOCKED):
+                raise LifecycleTransitionDisallowedError(status)
+            connection.execute(
+                "INSERT INTO prediction_invalidations (prediction_id, invalidated_at, reason) VALUES (?, ?, ?)",
+                (prediction_id, format_utc(now), reason),
+            )
+            return read_prediction(connection, prediction_id)
 
     def resolve_prediction(
         self,

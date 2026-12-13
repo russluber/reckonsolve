@@ -7,6 +7,7 @@ interval-v1 tables remain migration/storage infrastructure, not a second editor.
 from reckonsolve.domain.predictions import NumericPrediction
 
 from .database import Database
+from .quantiles import read_latest_prediction
 from .quantiles import read_prediction as read_quantile_prediction
 
 
@@ -30,13 +31,4 @@ class NumericPredictionRepository:
 
     def get_latest_prediction(self) -> NumericPrediction | None:
         with self._database.transaction() as connection:
-            row = connection.execute(
-                """SELECT id FROM predictions WHERE prediction_type = 'numeric'
-                AND id IN (SELECT prediction_id FROM prediction_forecast_contracts WHERE forecast_model = 'numeric-quantiles-5-v2')
-                ORDER BY created_at DESC, id DESC LIMIT 1"""
-            ).fetchone()
-            return (
-                None
-                if row is None
-                else read_quantile_prediction(connection, int(row[0]))
-            )
+            return read_latest_prediction(connection)

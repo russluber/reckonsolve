@@ -41,7 +41,7 @@ def upgrade_with_recovery(
     """Protect and upgrade a supported journal; never commit on cancellation.
 
     EXCLUSIVE excludes other writers during snapshot/review/DDL in both rollback
-    and WAL modes. Schema-21 guards then exclude already-open older writers
+    and WAL modes. Persistent guards then exclude already-open older writers
     after commit. Serialization captures the connection's complete SQLite image,
     including committed WAL pages; copying the live file would not suffice.
     """

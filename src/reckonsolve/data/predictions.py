@@ -4,6 +4,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from typing import Literal
 
 from reckonsolve.clock import Clock, as_utc, format_utc, parse_utc
 from reckonsolve.domain.attention import (
@@ -61,6 +62,7 @@ from .forecast_contracts import (
     select_forecast_contract,
     select_supported_contract,
 )
+from .migrations import current_schema_version
 from .one_shot_archive import read_archive as read_one_shot_archive
 from .one_shot_facts import read_one_shot
 from .quantile_archive import read_archive as read_quantile_archive
@@ -158,6 +160,7 @@ class PredictionRepository:
             prediction_cursor = connection.execute(
                 """
                 INSERT INTO predictions (
+                    id,
                     question,
                     prediction_type,
                     status,
@@ -168,9 +171,10 @@ class PredictionRepository:
                     forecast_deadline,
                     expected_resolution
                 )
-                VALUES (?, 'binary', ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, 'binary', ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    next_record_id(connection, "predictions"),
                     new_prediction.question,
                     PredictionStatus.OPEN.value,
                     timestamp,
@@ -642,13 +646,13 @@ class PredictionRepository:
         current_date: date,
         now: datetime | None = None,
         clock: Clock | None = None,
-    ) -> bool:
-        """Delete only a transaction-current untouched Open prediction."""
+    ) -> PredictionDetail | None:
+        """Delete an untouched Open prediction and load its successor atomically."""
 
         with self._database.transaction() as connection:
             row = _select_prediction_detail(connection, prediction_id)
             if row is None:
-                return False
+                raise LifecycleContextChangedError
             current = _map_prediction_detail(row)
             if (
                 current.current_revision_id != expected_revision_id
@@ -665,14 +669,14 @@ class PredictionRepository:
             if not current.deletion_allowed:
                 raise PredictionDeletionDisallowedError("meaningful_history")
 
-            connection.execute(
+            deleted = connection.execute(
                 "DELETE FROM predictions WHERE id = ?",
                 (prediction_id,),
             )
-            if connection.execute("SELECT changes()").fetchone()[0] != 1:
+            if deleted.rowcount != 1:
                 raise LifecycleContextChangedError
 
-        return True
+            return read_latest_prediction(connection)
 
     def list_timeline(
         self,
@@ -804,24 +808,7 @@ class PredictionRepository:
         """Load the newest prediction and derive its current revision."""
 
         with self._database.transaction() as connection:
-            row = connection.execute(
-                f"""
-                {_prediction_detail_select(connection)}
-                WHERE prediction.id IN (SELECT prediction_id FROM prediction_forecast_contracts WHERE forecast_model = 'binary-trajectory-v1')
-                ORDER BY prediction.created_at DESC, prediction.id DESC
-                LIMIT 1
-                """
-            ).fetchone()
-            detail = (
-                None
-                if row is None
-                else _map_prediction_detail(
-                    row,
-                    select_tags(connection, int(row["prediction_id"])),
-                )
-            )
-
-        return detail
+            return read_latest_prediction(connection)
 
     def list_dashboard_predictions(self) -> tuple[DashboardPrediction, ...]:
         """Load every nonterminal prediction with its current forecast facts."""
@@ -1575,6 +1562,36 @@ def select_tags(
     return tuple(str(row[0]) for row in rows)
 
 
+def read_latest_prediction(connection: sqlite3.Connection) -> PredictionDetail | None:
+    row = connection.execute(
+        f"""
+        {_prediction_detail_select(connection)}
+        WHERE prediction.id IN (SELECT prediction_id FROM prediction_forecast_contracts WHERE forecast_model = 'binary-trajectory-v1')
+        ORDER BY prediction.created_at DESC, prediction.id DESC
+        LIMIT 1
+        """
+    ).fetchone()
+    if row is None:
+        return None
+    return _map_prediction_detail(
+        row, select_tags(connection, int(row["prediction_id"]))
+    )
+
+
+def next_record_id(
+    connection: sqlite3.Connection, entity: Literal["predictions", "tags"]
+) -> int | None:
+    """The immediate transaction serializes allocation. Only an insert advances it."""
+    if current_schema_version(connection) < 22:
+        return None  # Historical registries use SQLite's original rowid allocation.
+    row = connection.execute(
+        "SELECT last_id FROM issued_ids WHERE entity = ?", (entity,)
+    ).fetchone()
+    if row is None or row[0] >= 2**63 - 1:
+        raise sqlite3.DatabaseError("No new record ID is available.")
+    return row[0] + 1
+
+
 def replace_tags(
     connection: sqlite3.Connection,
     prediction_id: int,
@@ -1586,26 +1603,23 @@ def replace_tags(
     )
     for display_name in tags:
         normalized_name = display_name.casefold()
-        connection.execute(
-            """
-            INSERT INTO tags (display_name, normalized_name)
-            VALUES (?, ?)
-            ON CONFLICT (normalized_name) DO NOTHING
-            """,
-            (display_name, normalized_name),
-        )
         tag_row = connection.execute(
             "SELECT id FROM tags WHERE normalized_name = ?",
             (normalized_name,),
         ).fetchone()
         if tag_row is None:
-            raise sqlite3.DatabaseError("A tag could not be loaded after insertion.")
+            tag_id = connection.execute(
+                "INSERT INTO tags (id, display_name, normalized_name) VALUES (?, ?, ?)",
+                (next_record_id(connection, "tags"), display_name, normalized_name),
+            ).lastrowid
+        else:
+            tag_id = int(tag_row[0])
         connection.execute(
             """
             INSERT INTO prediction_tags (prediction_id, tag_id)
             VALUES (?, ?)
             """,
-            (prediction_id, int(tag_row[0])),
+            (prediction_id, tag_id),
         )
 
 

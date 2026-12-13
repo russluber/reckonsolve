@@ -33,7 +33,7 @@ The specification governs behavior. Guides explain it; the scoring references ex
 
 Personal forecasting practice, exploratory planning, UX workshops, draft decisions, and roadmaps belong in the optional, Git-ignored `notes/` folder, maintained separately from the public project. Its contents are not included in a public clone or required for builds, tests, or documentation checks. When available locally, its `README.md` provides the private reading path.
 
-The [product specification](product-spec.md) describes the published application. Its [authorization rules](product-spec.md#proposed-changes-and-authorization) govern future changes. The [release record](archive/releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27) identifies the published v0.9.0 source, final visual approval and scoped verification.
+The [product specification](product-spec.md) distinguishes the published application from [unreleased changes](product-spec.md#unreleased-journal-integrity-changes). Its [authorization rules](product-spec.md#proposed-changes-and-authorization) govern future changes. The [release record](archive/releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27) identifies the published v0.9.0 source, final visual approval and scoped verification.
 
 ## Development history
 

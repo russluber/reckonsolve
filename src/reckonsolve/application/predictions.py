@@ -604,14 +604,17 @@ class PredictionOperations:
         if confirm_permanent_deletion is not True:
             raise PredictionDeletionConfirmationRequired
         self.get_numeric_prediction(prediction_id)
-        self._quantiles.invalidate_or_delete(
+        now = as_utc(self._clock.now())
+        latest = self._quantiles.invalidate_or_delete(
             prediction_id,
             delete=True,
             reason=None,
             expected_revision_id=expected_revision_id,
             expected_metadata_version=expected_metadata_version,
         )
-        return self.get_latest_numeric_prediction()
+        return (
+            None if latest is None else self._with_derived_numeric_status(latest, now)
+        )
 
     def add_journal_entry(
         self,
@@ -1202,7 +1205,7 @@ class PredictionOperations:
             raise PredictionDeletionNotAllowedError(reason)
 
         try:
-            deleted = self._repository.delete_prediction(
+            latest = self._repository.delete_prediction(
                 prediction_id,
                 expected_revision_id=expected_revision_id,
                 expected_metadata_version=expected_metadata_version,
@@ -1214,10 +1217,6 @@ class PredictionOperations:
             raise ConcurrentLifecycleUpdateError(prediction_id) from error
         except PredictionDeletionDisallowedError as error:
             raise PredictionDeletionNotAllowedError(error.reason) from error
-        if not deleted:
-            raise PredictionNotFoundError(prediction_id)
-
-        latest = self._repository.get_latest_prediction()
         return None if latest is None else self._with_derived_status(latest, now)
 
     def list_timeline(self, prediction_id: int) -> tuple[TimelineEvent, ...]:

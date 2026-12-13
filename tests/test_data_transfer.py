@@ -1,6 +1,7 @@
 import csv
 import io
 import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zipfile import ZipFile
@@ -11,6 +12,7 @@ from supported_fixtures import create_binary, create_numeric
 from reckonsolve.application.errors import BackupError, CsvExportError
 from reckonsolve.application.predictions import PredictionOperations
 from reckonsolve.data.database import Database
+from reckonsolve.data.migrations import InvalidMigrationHistoryError, MigrationError
 from reckonsolve.data.settings import SettingsRepository
 from reckonsolve.data.transfer import EXPORT_ARCHIVE_NAMES
 from reckonsolve.domain.predictions import BinaryOutcome
@@ -25,6 +27,56 @@ class FixedClock:
     def now(self) -> datetime:
         self.instant += timedelta(seconds=1)
         return self.instant
+
+
+@pytest.mark.parametrize("change", ["rename", "truncate"])
+def test_open_journal_rechecks_migration_history_before_writes_and_transfer(
+    tmp_path, change
+):
+    path = tmp_path / "journal.sqlite3"
+    backup = tmp_path / "backup.sqlite3"
+    export = tmp_path / "export.zip"
+    with (
+        closing(Database.open(path)) as database,
+        closing(Database.open(path)) as other,
+    ):
+        operations = PredictionOperations(database, FixedClock(), UTC)
+        create_binary(operations, "Synthetic history", 60)
+        operations.create_backup(backup)
+        operations.export_csv_bundle(export)
+        original = backup.read_bytes(), export.read_bytes()
+        version = database.schema_version
+        connection = other._require_connection()
+
+        def settings():
+            return tuple(connection.execute("SELECT * FROM app_settings").fetchone())
+
+        before = settings()
+        if change == "rename":
+            connection.execute(
+                "UPDATE schema_migrations SET name = 'changed' WHERE version = 2"
+            )
+            error = InvalidMigrationHistoryError
+        else:
+            connection.execute(
+                "DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)"
+            )
+            error = MigrationError
+        for action in (
+            lambda: operations.create_backup(backup),
+            lambda: operations.export_csv_bundle(export),
+            lambda: operations.set_stale_threshold_days(42),
+            database.rebuild_search_index,
+            operations.get_stale_threshold_days,
+        ):
+            with pytest.raises(error):
+                action()
+            assert not database._require_connection().in_transaction
+        assert settings() == before
+        assert (backup.read_bytes(), export.read_bytes()) == original
+        assert not list(tmp_path.glob("*.tmp"))
+        with closing(Database.open(backup, allow_create=False)) as recovered:
+            assert recovered.schema_version == version
 
 
 def test_backup_is_recoverable_and_records_success_across_restart(tmp_path) -> None:

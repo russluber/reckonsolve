@@ -4,6 +4,14 @@ All notable changes to Reckonsolve are documented here.
 
 ## Unreleased
 
+### Journal integrity
+
+- Schema 22 keeps deleted Prediction and tag IDs from being reassigned. A pending save, deletion confirmation or Performance selection can no longer follow a replacement record. Existing IDs stay unchanged.
+- Adaptive deletion now rolls back if loading the remaining latest Prediction fails.
+- Check migration history on open connections and verify it in the completed SQLite backup before replacing an existing file.
+
+The first journal open with this source preserves a verified recovery copy before upgrading a supported older journal. Update the desktop and CLI together. See [journal compatibility](docs/guides/user-guide.md#journal-compatibility).
+
 ### Documentation
 
 - Make setup, forecast entry, recovery, and CLI workflows easier to find while retaining the worked scoring and calibration examples.

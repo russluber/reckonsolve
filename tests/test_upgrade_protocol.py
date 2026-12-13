@@ -7,6 +7,7 @@ the snapshot/lock and stale-client primitives before the migration uses them.
 import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 
 import pytest
 from legacy_saved_view_fixture import add_legacy_saved_view, count_legacy_saved_views
@@ -409,7 +410,7 @@ def test_upgrade_preserves_complete_four_contract_histories_and_old_recovery(
 
     upgraded = Database.open(path, confirm_upgrade=confirm)
     try:
-        assert upgraded.schema_version == 21 and len(reviews) == 1
+        assert upgraded.schema_version == MIGRATIONS[-1].version and len(reviews) == 1
         with upgraded.read_snapshot() as connection:
             assert (
                 connection.execute("SELECT COUNT(*) FROM predictions").fetchone()[0]
@@ -494,6 +495,86 @@ def test_protection_or_migration_failure_preserves_source_and_old_writer(
         older.execute("UPDATE app_settings SET stale_threshold_days=19")
     finally:
         older.close()
+
+
+@pytest.mark.parametrize("mode", ["delete", "wal"])
+def test_schema_22_seeds_ids_recovers_and_excludes_cached_v21_writes(tmp_path, mode):
+    from datetime import UTC
+
+    from journal_corpus import CorpusClock
+    from supported_fixtures import create_binary
+
+    from reckonsolve.application.predictions import PredictionOperations
+
+    path = tmp_path / "prior.sqlite3"
+    clock = CorpusClock()
+    with closing(Database.open(path, migrations=MIGRATIONS[:21])) as old:
+        original = create_binary(
+            PredictionOperations(old, clock, UTC), "Original", 60, tags=("First",)
+        )
+    with closing(sqlite3.connect(path, autocommit=True)) as stale:
+        stale.create_function("reckonsolve_writer_version", 0, lambda: 21)
+        assert stale.execute(f"PRAGMA journal_mode = {mode}").fetchone()[0] == mode
+        update = "UPDATE app_settings SET stale_threshold_days = ?"
+        stale.execute(update, (31,))
+        with closing(Database.open(path, allow_create=False)) as upgraded:
+            assert upgraded.schema_version == 22
+            with pytest.raises(
+                sqlite3.IntegrityError, match="updated Reckonsolve writer"
+            ):
+                stale.execute(update, (32,))
+            with upgraded.read_snapshot() as connection:
+                assert dict(
+                    connection.execute("SELECT entity, last_id FROM issued_ids")
+                ) == {"predictions": original.prediction_id, "tags": 1}
+                for _, table, kind, *_ in connection.execute("PRAGMA main.table_list"):
+                    if kind != "table" or table.startswith("sqlite_"):
+                        continue
+                    guards = connection.execute(
+                        "SELECT sql FROM sqlite_schema WHERE type='trigger' AND tbl_name=? AND name GLOB 'journal_writer_*'",
+                        (table,),
+                    ).fetchall()
+                    assert len(guards) == 3 and all(
+                        "reckonsolve_writer_version() < 22" in row[0] for row in guards
+                    ), table
+            ops = PredictionOperations(upgraded, clock, UTC)
+            assert ops.get_prediction(original.prediction_id) == original
+            assert ops.get_stale_threshold_days() == 31
+            assert (
+                create_binary(ops, "Second", 45, tags=("Second",)).prediction_id
+                == original.prediction_id + 1
+            )
+    (recovery,) = tmp_path.glob("*.pre-upgrade-*.sqlite3")
+    with closing(Database.open(recovery, migrations=MIGRATIONS[:21])) as recovered:
+        ops = PredictionOperations(recovered, clock, UTC)
+        assert ops.get_stale_threshold_days() == 31
+        assert ops.get_latest_prediction() == original
+
+
+def test_failed_schema_22_upgrade_rolls_back_counters_and_writer_guards(tmp_path):
+    from dataclasses import replace
+
+    path = tmp_path / "prior.sqlite3"
+    Database.open(path, migrations=MIGRATIONS[:21]).close()
+    prior = path.read_bytes()
+    identity = MIGRATIONS[21]
+    broken = (
+        *MIGRATIONS[:21],
+        replace(identity, statements=(*identity.statements, "INVALID SQL")),
+    )
+    with pytest.raises(sqlite3.OperationalError):
+        Database.open(path, migrations=broken)
+    assert path.read_bytes() == prior
+    with closing(sqlite3.connect(path, autocommit=True)) as old:
+        old.create_function("reckonsolve_writer_version", 0, lambda: 21)
+        old.execute("UPDATE app_settings SET stale_threshold_days = 31")
+        assert (
+            old.execute("SELECT max(version) FROM schema_migrations").fetchone()[0]
+            == 21
+        )
+        assert not old.execute(
+            "SELECT 1 FROM sqlite_schema WHERE name = 'issued_ids'"
+        ).fetchall()
 
 
 def test_current_archive_upgrade_boundary_does_not_take_exclusion_again(tmp_path):

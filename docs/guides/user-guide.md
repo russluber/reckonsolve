@@ -184,7 +184,11 @@ Installed commands are a snapshot of the source and its dependencies. Keep the e
 
 ### Journal compatibility
 
-The current app supports v0.7 forecasting history and documented upgrade paths through schema 21. A single retired Binary-final or interval-v1 Numeric record blocks the entire archive before migration or repair. Missing, unknown, or mismatched forecasting identities and incompatible database schemas also block opening. Keep the original database or backup for a compatible earlier version.
+The published v0.9.0 release uses schema 21. **The unreleased source uses schema 22.** Opening a supported older journal with either updated interface creates a verified recovery copy before upgrading it. A schema-21 journal needs no Saved View review, so the upgrade proceeds automatically. Follow the [update procedure](#adopt-the-redesigned-source) first. A v0.9.0 installation cannot open a schema-22 journal.
+
+Existing Prediction and tag IDs stay the same. After the upgrade, a deleted ID stays retired even when the journal becomes empty. Refresh if another window or the CLI has deleted a Prediction you were working on.
+
+Support for v0.7 forecasting history continues. A single retired Binary-final or interval-v1 Numeric record blocks the entire archive before migration or repair. Missing, unknown, or mismatched forecasting identities and incompatible database schemas also block opening. Keep the original database or backup for a compatible earlier version.
 
 ## Learn from the results
 

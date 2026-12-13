@@ -38,6 +38,8 @@ Both modes support Binary Yes/No probabilities and Numeric five-percentile forec
 
 Stable and development have [separate journal locations](docs/guides/user-guide.md#where-data-lives). The desktop and CLI for the same identity share its active journal, including after a reviewed move.
 
+**Before using this checkout with an existing journal**, follow the [update procedure](docs/guides/user-guide.md#adopt-the-redesigned-source). The unreleased source upgrades journals to schema 22. The published v0.9.0 desktop and CLI use schema 21 and cannot reopen an upgraded journal.
+
 Use a verified SQLite backup for recovery. Format-6 CSV exports are for analysis. [Back up or restore your journal](docs/guides/user-guide.md#back-up-and-export).
 
 The current app supports v0.7 forecasting history. A supported upgrade preserves a verified pre-upgrade recovery copy, with a review step if Saved Views are present. A retired Binary-final or interval-v1 Numeric record blocks the entire archive before any migration or repair. See [journal compatibility](docs/guides/user-guide.md#journal-compatibility).

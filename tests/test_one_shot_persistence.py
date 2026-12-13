@@ -397,7 +397,7 @@ def test_v18_upgrade_preserves_all_existing_rows_scores_search_and_export(tmp_pa
     database.close()
     upgraded = Database.open(path)
     try:
-        assert upgraded.schema_version == 21
+        assert upgraded.schema_version == MIGRATIONS[-1].version
         with upgraded.transaction() as c:
             after = canonical_snapshot(c)
             for table, rows in before.items():

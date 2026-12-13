@@ -1,6 +1,6 @@
 # Reckonsolve product specification
 
-This is the governing contract for Reckonsolve v0.9.0, published on 2026-11-27. The application uses schema 21, search projection 3 and relational CSV format 6. The [release record](archive/releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27) identifies the published source and its verification. The [user guide](guides/user-guide.md) explains the workflows, and [architecture](architecture.md) describes the implementation.
+The published v0.9.0 baseline uses schema 21, search projection 3 and relational CSV format 6. The current source adds [unreleased journal integrity changes](#unreleased-journal-integrity-changes) in schema 22. The [release record](archive/releases/2026-11-13-redesign-readiness.md#source-publication--2026-11-27) identifies the source published on 2026-11-27 and its verification. The [user guide](guides/user-guide.md) explains the workflows, and [architecture](architecture.md) describes the implementation.
 
 ## Current contract map
 
@@ -18,6 +18,15 @@ This is the governing contract for Reckonsolve v0.9.0, published on 2026-11-27. 
 Keep unpublished designs, workshop decisions, alternatives and roadmaps in the optional, Git-ignored `notes/` repository. The public project and its checks work without private notes. The current contract governs while options are explored.
 
 Before software work, resolve conflicts with existing requirements and deliberately publish the accepted future requirements and their testable criteria here under a clearly labeled future scope. Obtain separate authorization for the software slice. Design approval, discussion of a prototype and publication of a plan each have their own scope. On acceptance, reconcile the current specification and affected guides and architecture. Record dated results and limits in the archive. Personal-data operations, installed-tool replacement, packaging and publication require their own authorization.
+
+## Unreleased journal integrity changes
+
+These changes are implemented in the source checkout after v0.9.0. The following requirements and acceptance checks apply to this revision.
+
+- Schema 22 preserves existing IDs and starts separate Prediction and tag counters at the highest stored IDs. Once upgraded, deleting even the last row must never let a new creation reuse a committed ID within that journal. Uncommitted allocations roll back with creation. Keep migrations 1–21 unchanged and apply the same verified recovery and stale-writer exclusion rules to this upgrade. Search projection 3 and CSV format 6 stay unchanged.
+- With two connections, deleting and recreating at the same instant must leave a stale Journal save or deletion unable to affect the replacement in all four contracts. A deleted tag selection must follow the existing deleted-tag behavior even if another tag is immediately created. Check restart and backup recovery.
+- An Adaptive deletion and the retrieval of the remaining latest Prediction of its type must succeed or roll back together. Verify rollback on an injected retrieval failure.
+- Validate the complete expected migration history on an open connection before ordinary operations and on the completed backup before installation. A changed earlier migration or an incomplete history must prevent writes, export, repair and backup replacement while preserving the previous destination and success time.
 
 ## Shared product rules
 
@@ -479,6 +488,7 @@ Use an ordered, history-validated, transactional and foreign-key checked migrati
 | 19 | One-Shot originals, reports and complete correction replay |
 | 20 | Historical nullable Saved View mode |
 | 21 | Reviewed retirement of Saved View configurations and explicit One-Shot correction `source_action` |
+| 22 (unreleased) | Preserve issued Prediction and tag IDs after deletion under [ADR 0024](decisions/0024-preserve-issued-identities.md) |
 
 Fresh profiles and recognized supported archives must open. Preserve the staged supported schema-16 and schema-17 Binary paths and supported schema-18, -19 and -20 upgrades. Every supported upgrade preserves Prediction identity, exact Deadline, revisions, Reviews, Journals and body history, Definition snapshots, terminal history, reflection completions, tags and unrelated settings. Use the validated scoring rules and deterministic derived search after upgrade. Preserve histories without backfill guesses. Compatibility is established from data and recognized migrations, not the package version on the old executable or a filename.
 
@@ -536,7 +546,7 @@ Use the appropriate focused checks for the affected behavior and the full milest
 
 ## Release and contract history
 
-The active specification describes the published baseline. The [changelog](../CHANGELOG.md) summarizes releases and the [archive index](archive/README.md) points to evaluated snapshots and their limitations. Published v0.8.0 used schema 20 and CSV format 5. The [specification through v0.8](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md) contains the M1–M60 plans, including the [Adaptive milestones](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md#3513-implementation-milestones) and [One-Shot milestones](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md#366-proposed-implementation-milestones).
+The [changelog](../CHANGELOG.md) separates unreleased changes from published releases and the [archive index](archive/README.md) points to evaluated snapshots and their limitations. Published v0.8.0 used schema 20 and CSV format 5. The [specification through v0.8](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md) contains the M1–M60 plans, including the [Adaptive milestones](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md#3513-implementation-milestones) and [One-Shot milestones](https://github.com/russluber/reckonsolve/blob/d52f2d73de3df0912fd56a621ac7a6089ca70748/docs/archive/product-spec-through-v0.8.md#366-proposed-implementation-milestones).
 
 <a name="38-journal-centered-redesign-approved-future-requirements"></a>
 
