@@ -242,6 +242,7 @@ def test_settings_creates_backup_and_csv_bundle_from_selected_destinations(
         _required_child(window, QPushButton, "backUpNowButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
 
     expected_backup = tmp_path / "chosen-backup.sqlite3"
     assert operations.backup_calls == [expected_backup]
@@ -271,6 +272,7 @@ def test_settings_creates_backup_and_csv_bundle_from_selected_destinations(
         _required_child(window, QPushButton, "exportCsvBundleButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
 
     expected_export = tmp_path / "chosen-export.zip"
     assert operations.export_calls == [expected_export]
@@ -301,10 +303,12 @@ def test_cancelling_data_destination_dialogs_has_no_side_effect(
         _required_child(window, QPushButton, "backUpNowButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
     qtbot.mouseClick(
         _required_child(window, QPushButton, "exportCsvBundleButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
 
     assert operations.backup_calls == []
     assert operations.export_calls == []
@@ -322,6 +326,7 @@ def test_settings_repairs_search_index_and_reports_expected_failure(
     status = _required_child(window, QLabel, "repairSearchIndexResult")
 
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
 
     assert operations.search_repair_calls == 1
     assert status.text() == ("Search index repaired from canonical Prediction history.")
@@ -330,6 +335,7 @@ def test_settings_repairs_search_index_and_reports_expected_failure(
         "Search repair could not complete."
     )
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
 
     assert operations.search_repair_calls == 2
     assert status.text() == "Search repair could not complete."
@@ -364,6 +370,7 @@ def test_settings_shows_expected_backup_export_and_status_errors(
         _required_child(window, QPushButton, "backUpNowButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
     status = _required_child(window, QLabel, "backUpNowResult")
     assert (
         status.text()
@@ -374,6 +381,7 @@ def test_settings_shows_expected_backup_export_and_status_errors(
         _required_child(window, QPushButton, "exportCsvBundleButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not window._settings_screen.busy)
     backup_message = status.text()
     status = _required_child(window, QLabel, "exportCsvBundleResult")
     assert (

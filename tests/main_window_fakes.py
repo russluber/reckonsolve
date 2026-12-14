@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -1429,6 +1430,9 @@ class FakePredictionOperations:
             raise self.threshold_error
         self.stale_threshold_days = value
         return value
+
+    def independent_settings(self, *, readonly: bool):
+        return nullcontext(self)
 
     def get_data_management_status(self) -> DataManagementStatus:
         self.data_management_calls += 1

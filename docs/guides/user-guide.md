@@ -131,6 +131,10 @@ Under **Dates and Time**, choose **DD-MM-YYYY**, **MM-DD-YYYY**, or **YYYY-MM-DD
 | Recover the complete journal | **Settings → Back Up Now** or the [CLI `backup` command](cli-guide.md#backup-and-export). A verified SQLite copy preserves both modes, history, corrections, tags, provenance, and database settings. Keep it outside generated build and test folders. Settings remembers **Last successful backup** across restarts. |
 | Analyze the records in another tool | **Settings → Export CSV Bundle** or CLI `export-csv`. The format-6 ZIP includes exact values, original and corrected facts, and a data dictionary. It excludes settings and search-index rows. Use SQLite for recovery. |
 
+Settings runs one backup, export, or search repair at a time. Wait for the result beside the tool before leaving Settings or moving your journal. If you close Reckonsolve during a task, it waits for the task to finish.
+
+If a backup reports that the database is busy, let the other action finish and try again. The previous backup file and its recorded time stay intact.
+
 ### Restore a SQLite backup
 
 1. Record the [active database path](#where-data-lives). Close the matching desktop and CLI and preserve the current database before replacing it.

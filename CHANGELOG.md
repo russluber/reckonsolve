@@ -22,6 +22,12 @@ The first journal open with this source preserves a verified recovery copy befor
 - Read Journal corrections together for each Prediction and refresh search results in batches after changes to shared tags.
 - Reuse unchanged Journal cards and expanded matches when you select **Load more**.
 - Reduce sorting during search, read CLI summaries only for matching candidates and stream text when suggesting a spelling correction.
+- Count Yes outcomes once per Binary calibration band. Reuse the initial Adaptive Numeric score when the initial forecast is still the last eligible one.
+
+### Backup, export and recovery
+
+- Run backup, CSV export and search repair in the background, one at a time in Settings. Report a busy journal when a backup cannot make progress because of a lock.
+- Reduce memory use during large CSV exports and verification of recovery files. The CLI now reports CSV format 6 correctly.
 
 ### Documentation
 

@@ -5,13 +5,18 @@ from __future__ import annotations
 import csv
 import io
 import os
+import shutil
+import sqlite3
 import tempfile
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, ZipInfo
 
 from reckonsolve.clock import format_utc
+from reckonsolve.domain.transfer import CSV_FORMAT_VERSION
 
 from .database import Database
 
@@ -23,10 +28,9 @@ class _CsvTable:
     query: str
 
 
-@dataclass(frozen=True, slots=True)
-class _CsvContents:
-    table: _CsvTable
-    rows: tuple[tuple[object, ...], ...]
+# Keep small tables in memory. Spill larger members to private temporary files
+# so compression and ZIP verification run after the checked read has ended.
+_CSV_SPOOL_LIMIT = 64 * 1024
 
 
 _CSV_TABLES = (
@@ -503,59 +507,41 @@ class DataTransferRepository:
     ) -> tuple[Path, int]:
         """Create one verified ZIP from a consistent relational read."""
 
-        contents = self._read_csv_contents()
-        destination_path = _validated_destination(
-            destination,
-            source=self._database.path,
-        )
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{destination_path.name}.",
-            suffix=".tmp",
-            dir=destination_path.parent,
-        )
-        os.close(descriptor)
-        temporary_path = Path(temporary_name)
-        installed = False
+        temporary_path = None
         try:
-            with ZipFile(
-                temporary_path,
-                mode="w",
-                compression=ZIP_DEFLATED,
-                compresslevel=9,
-            ) as archive:
-                for item in contents:
-                    _write_archive_member(
-                        archive,
-                        item.table.filename,
-                        _render_csv(item),
-                        exported_at,
+            with ExitStack() as staging:
+                with self._database.read_snapshot() as connection:
+                    destination_path = _validated_destination(
+                        destination, source=self._database.path
                     )
-                _write_archive_member(
-                    archive,
-                    "README.txt",
-                    _export_readme(exported_at).encode("utf-8"),
-                    exported_at,
-                )
+                    descriptor, temporary_name = tempfile.mkstemp(
+                        prefix=f".{destination_path.name}.",
+                        suffix=".tmp",
+                        dir=destination_path.parent,
+                    )
+                    temporary_path = Path(temporary_name)
+                    os.close(descriptor)
+                    members = []
+                    for table in _CSV_TABLES:
+                        member = staging.enter_context(
+                            tempfile.SpooledTemporaryFile(max_size=_CSV_SPOOL_LIMIT)
+                        )
+                        _stage_csv(connection, table, member)
+                        members.append((table.filename, member))
+                with ZipFile(
+                    temporary_path, mode="w", compression=ZIP_DEFLATED
+                ) as archive:
+                    for filename, member in members:
+                        _write_archive_member(archive, filename, member, exported_at)
+                    readme = io.BytesIO(_export_readme(exported_at).encode("utf-8"))
+                    _write_archive_member(archive, "README.txt", readme, exported_at)
             _validate_export_archive(temporary_path)
             os.replace(temporary_path, destination_path)
-            installed = True
-            return destination_path, len(contents)
+            temporary_path = None
+            return destination_path, len(_CSV_TABLES)
         finally:
-            if not installed and temporary_path.exists():
-                temporary_path.unlink()
-
-    def _read_csv_contents(self) -> tuple[_CsvContents, ...]:
-        with self._database.read_snapshot() as connection:
-            return tuple(
-                _CsvContents(
-                    table=table,
-                    rows=tuple(
-                        tuple(row[column] for column in table.columns)
-                        for row in connection.execute(table.query).fetchall()
-                    ),
-                )
-                for table in _CSV_TABLES
-            )
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
 
 
 def _validated_destination(destination: Path, *, source: Path) -> Path:
@@ -564,6 +550,8 @@ def _validated_destination(destination: Path, *, source: Path) -> Path:
     if not parent.is_dir():
         raise NotADirectoryError(f"Export destination is not a folder: {parent}")
     resolved_destination = (parent / destination_path.name).resolve(strict=False)
+    if resolved_destination.is_dir():
+        raise IsADirectoryError("Choose a file for the CSV export, not a folder.")
     resolved_source = source.resolve(strict=True)
     if resolved_destination == resolved_source or (
         resolved_destination.exists()
@@ -573,18 +561,26 @@ def _validated_destination(destination: Path, *, source: Path) -> Path:
     return resolved_destination
 
 
-def _render_csv(contents: _CsvContents) -> bytes:
-    stream = io.StringIO(newline="")
-    writer = csv.writer(stream, dialect="excel", quoting=csv.QUOTE_ALL)
-    writer.writerow(contents.table.columns)
-    writer.writerows(contents.rows)
-    return stream.getvalue().encode("utf-8-sig")
+def _stage_csv(
+    connection: sqlite3.Connection, table: _CsvTable, member: BinaryIO
+) -> None:
+    text = io.TextIOWrapper(member, encoding="utf-8-sig", newline="")
+    try:
+        writer = csv.writer(text, dialect="excel", quoting=csv.QUOTE_ALL)
+        writer.writerow(table.columns)
+        rows = connection.execute(table.query)
+        if tuple(field[0] for field in rows.description) != table.columns:
+            raise csv.Error(f"Unexpected column order for {table.filename}.")
+        writer.writerows(rows)
+    finally:
+        # Flush the encoder but leave the binary spool owned by the export.
+        text.detach()
 
 
 def _write_archive_member(
     archive: ZipFile,
     filename: str,
-    contents: bytes,
+    contents: BinaryIO,
     exported_at: datetime,
 ) -> None:
     instant = exported_at.astimezone(UTC)
@@ -599,7 +595,10 @@ def _write_archive_member(
     )
     info.compress_type = ZIP_DEFLATED
     info.external_attr = 0o600 << 16
-    archive.writestr(info, contents)
+    info.file_size = contents.seek(0, os.SEEK_END)
+    contents.seek(0)
+    with archive.open(info, "w") as target:
+        shutil.copyfileobj(contents, target, length=64 * 1024)
 
 
 def _validate_export_archive(path: Path) -> None:
@@ -618,7 +617,7 @@ def _export_readme(exported_at: datetime) -> str:
     return f"""Reckonsolve CSV Export Bundle
 ==============================
 
-Format version: 6
+Format version: {CSV_FORMAT_VERSION}
 Exported at (UTC): {format_utc(exported_at)}
 
 Purpose and limits

@@ -36,6 +36,14 @@ def test_report_matches_existing_four_populations_and_is_read_only(performance_a
             else result.data.resolved_count
         )
         assert sum(p.total for p in result.observed_yes) == expected
+        bins = (
+            result.data.final_calibration_bins
+            if result.section is Section.ADAPTIVE_BINARY
+            else result.data.calibration_bins
+        )
+        assert [(p.count, p.total) for p in result.observed_yes] == [
+            (band.yes_count, band.count) for band in bins
+        ]
     assert report == operations.performance.query_independently(PerformanceRequest())
     after = [
         operations.get_prediction_for_navigation(row.prediction.prediction_id)
@@ -132,3 +140,20 @@ def test_storage_failure_does_not_infer_deleted_tag_or_broaden_scope(
     )
     with pytest.raises(DatabaseError, match="Read failed"):
         operations.performance.query(PerformanceRequest(9999, "days", "minutes"))
+
+
+def test_binary_bins_retain_integer_yes_counts_and_unrounded_proportions():
+    from reckonsolve.analytics.scoring import calibration_bins
+    from reckonsolve.domain.predictions import BinaryOutcome
+
+    yes, no = BinaryOutcome.YES, BinaryOutcome.NO
+    bins = calibration_bins(iter(((0, no), (9, yes), (9, no), (90, yes), (100, yes))))
+    assert [band.yes_count for band in bins] == [1, 0, 0, 0, 0, 0, 0, 0, 0, 2]
+    assert bins[0].count == 3 and bins[0].observed_yes_percent == 100 / 3
+    assert bins[0].mean_forecast_percent == 6
+    assert bins[9].count == 2 and bins[9].observed_yes_percent == 100
+    assert all(band.observed_yes_percent is None for band in bins[1:9])
+    with pytest.raises(ValueError):
+        calibration_bins(((True, yes),))
+    with pytest.raises(TypeError):
+        calibration_bins(((50, "yes"),))

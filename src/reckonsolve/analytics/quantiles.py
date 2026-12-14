@@ -196,7 +196,11 @@ def quantile_scorecard(
             "The outcome was already fixed at or before the first forecast. No WIS or calibration observation is produced.",
         )
     initial_score = weighted_interval_score(definition, revisions[0].quantiles, actual)
-    final_score = weighted_interval_score(definition, final.quantiles, actual)
+    final_score = (
+        initial_score
+        if final is revisions[0]
+        else weighted_interval_score(definition, final.quantiles, actual)
+    )
     return QuantileScorecard(
         final.prediction_id,
         final.revision_id,

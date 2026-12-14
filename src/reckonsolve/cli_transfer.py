@@ -4,7 +4,11 @@ from pathlib import Path
 
 from reckonsolve.application.predictions import PredictionOperations
 from reckonsolve.cli_creation import PromptSession
-from reckonsolve.domain.transfer import BackupResult, CsvExportResult
+from reckonsolve.domain.transfer import (
+    CSV_FORMAT_VERSION,
+    BackupResult,
+    CsvExportResult,
+)
 
 
 def backup_interactively(
@@ -53,7 +57,7 @@ def export_csv_interactively(
     result = operations.export_csv_bundle(selected_destination)
     print(f"CSV export created: {result.destination}", file=session.output)
     print(
-        f"Exported {result.csv_file_count} CSV files in format version 5.",
+        f"Exported {result.csv_file_count} CSV files in format version {CSV_FORMAT_VERSION}.",
         file=session.output,
     )
     print(

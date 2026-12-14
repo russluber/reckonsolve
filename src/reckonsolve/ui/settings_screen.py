@@ -1,11 +1,23 @@
 """Organized local administration with a distinct result beside every tool."""
 
+import logging
 from collections.abc import Callable
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import QEvent, QSignalBlocker, QStandardPaths, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QSignalBlocker,
+    QStandardPaths,
+    Qt,
+    QThreadPool,
+    QTimer,
+    Signal,
+    Slot,
+)
 from PySide6.QtWidgets import (
     QBoxLayout,
     QComboBox,
@@ -49,8 +61,13 @@ from reckonsolve.ui.visual_system import (
     apply_surface_role,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class SettingsOperations(TagManagementOperations, Protocol):
+    def independent_settings(
+        self, *, readonly: bool
+    ) -> AbstractContextManager["SettingsOperations"]: ...
     def get_data_management_status(self) -> DataManagementStatus: ...
     def create_backup(self, destination: Path) -> BackupResult: ...
     def export_csv_bundle(self, destination: Path) -> CsvExportResult: ...
@@ -60,7 +77,17 @@ class SettingsOperations(TagManagementOperations, Protocol):
 AttentionSettingsOperations = SettingsOperations
 
 
+@dataclass(slots=True)
+class _ToolJob:
+    tool: SettingsTool
+    destination: Path | None
+    result: BackupResult | CsvExportResult | None = None
+    error: Exception | None = None
+
+
 class SettingsScreen(QWidget):
+    busy_changed = Signal(bool)
+    _completed = Signal(object)
     appearance_changed = Signal(object)
     date_format_changed = Signal(object)
     routine_notification_requested = Signal(str)
@@ -73,6 +100,11 @@ class SettingsScreen(QWidget):
         super().__init__(parent)
         self.setObjectName("settingsScreen")
         self._operations = operations
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._job: _ToolJob | None = None
+        self._last_backup_at: datetime | None = None
+        self._completed.connect(self._finish, Qt.ConnectionType.QueuedConnection)
         self._suggested_backup_filename = "reckonsolve-backup.sqlite3"
         self._suggested_export_filename = "reckonsolve-export.zip"
         content = QWidget(self)
@@ -331,30 +363,97 @@ class SettingsScreen(QWidget):
                 self.date_format_input.findData(value)
             )
         self.time_zone_label.setText(windows_zone_description())
+        if self._last_backup_at is not None:
+            self._show_last_backup(self._last_backup_at)
         for tool in self.tools:
             if tool.date_renderer is not None:
                 tool.result.setText(tool.date_renderer())
 
+    @property
+    def busy(self) -> bool:
+        return self._job is not None
+
+    def _set_busy(self, busy: bool) -> None:
+        for tool in self.tools:
+            tool.button.setDisabled(busy)
+        if self.location_controls is not None:
+            self.location_controls.setDisabled(busy)
+        self.busy_changed.emit(busy)
+
     def _run(
         self,
         tool: SettingsTool,
-        operation: Callable[[], tuple[str, StatusTone]],
+        message: str,
+        operation: Callable[
+            [SettingsOperations], BackupResult | CsvExportResult | None
+        ],
         *,
         destination: Path | None = None,
     ) -> None:
+        if self.busy:
+            return
         tool.date_renderer = None
-        try:
-            message, tone = operation()
-        except (ForecastContractIntegrityError, MigrationError) as error:
+        job = _ToolJob(tool, destination)
+        self._job = job
+        self._set_busy(True)
+        tool.show_result(message, StatusTone.NEUTRAL)
+        operations = self._operations
+        readonly = tool is self.export_tool
+
+        def run() -> None:
+            try:
+                with operations.independent_settings(readonly=readonly) as worker:
+                    job.result = operation(worker)
+            except (
+                ForecastContractIntegrityError,
+                MigrationError,
+                ApplicationError,
+            ) as error:
+                job.error = error.with_traceback(None)
+            except Exception:
+                logger.exception("Unexpected Settings tool failure")
+                job.error = ApplicationError(
+                    "The tool encountered an unexpected error. Check the result before retrying."
+                )
+            self._completed.emit(job)
+
+        self._pool.start(run)
+
+    def drain(self) -> None:
+        """Join the worker and deliver its result even during shutdown."""
+        self._pool.waitForDone()
+        if self._job is not None:
+            self._finish(self._job)
+
+    @Slot(object)
+    def _finish(self, job: _ToolJob) -> None:
+        # A synchronous drain may have delivered this queued completion already.
+        if job is not self._job:
+            return
+        self._job = None
+        self._set_busy(False)
+        error = job.error
+        if isinstance(error, (ForecastContractIntegrityError, MigrationError)):
             self.archive_refused.emit(error)
             return
-        except ApplicationError as error:
-            message = str(error) + (
-                f"\nSelected destination: {destination}" if destination else ""
-            )
-            tool.show_result(message, StatusTone.ERROR)
+        if error is not None:
+            message = str(error)
+            if job.destination is not None:
+                message += f"\nSelected destination: {job.destination}"
+            job.tool.show_result(message, StatusTone.ERROR)
             return
-        tool.show_result(message, tone)
+        result = job.result
+        if isinstance(result, BackupResult):
+            self._show_backup_receipt(result)
+        elif isinstance(result, CsvExportResult):
+            self.export_tool.date_renderer = lambda: (
+                f"Exported {result.csv_file_count} CSV files: {result.destination}\nAnalytical export · {_format_local_timestamp(result.exported_at, widget=self)}"
+            )
+            self.export_tool.show_result(self.export_tool.date_renderer())
+        else:
+            self.search_tool.show_result(
+                "Search index repaired from canonical Prediction history."
+            )
 
     def _back_up_now(self) -> None:
         destination = self._choose_destination(
@@ -366,25 +465,30 @@ class SettingsScreen(QWidget):
         if destination is None:
             return
 
-        def create() -> tuple[str, StatusTone]:
-            result = self._operations.create_backup(destination)
-            if result.last_successful_time_recorded:
-                self._show_last_backup(result.completed_at)
+        self._run(
+            self.backup_tool,
+            "Creating backup…",
+            lambda operations: operations.create_backup(destination),
+            destination=destination,
+        )
 
-            def receipt() -> str:
-                message = f"Backup created: {result.destination}\nComplete SQLite backup · {_format_local_timestamp(result.completed_at, widget=self)}"
-                if not result.last_successful_time_recorded:
-                    message += "\nThe file is usable, but its successful time could not be recorded in Settings."
-                return message
+    def _show_backup_receipt(self, result: BackupResult) -> None:
+        if result.last_successful_time_recorded:
+            self._show_last_backup(result.completed_at)
 
-            self.backup_tool.date_renderer = receipt
-            return receipt(), (
-                StatusTone.SUCCESS
-                if result.last_successful_time_recorded
-                else StatusTone.WARNING
-            )
+        def receipt() -> str:
+            message = f"Backup created: {result.destination}\nComplete SQLite backup · {_format_local_timestamp(result.completed_at, widget=self)}"
+            if not result.last_successful_time_recorded:
+                message += "\nThe file is usable, but its successful time could not be recorded in Settings."
+            return message
 
-        self._run(self.backup_tool, create, destination=destination)
+        self.backup_tool.date_renderer = receipt
+        self.backup_tool.show_result(
+            receipt(),
+            StatusTone.SUCCESS
+            if result.last_successful_time_recorded
+            else StatusTone.WARNING,
+        )
 
     def _export_csv_bundle(self) -> None:
         destination = self._choose_destination(
@@ -396,27 +500,19 @@ class SettingsScreen(QWidget):
         if destination is None:
             return
 
-        def export() -> tuple[str, StatusTone]:
-            result = self._operations.export_csv_bundle(destination)
-            self.export_tool.date_renderer = lambda: (
-                f"Exported {result.csv_file_count} CSV files: {result.destination}\nAnalytical export · {_format_local_timestamp(result.exported_at, widget=self)}"
-            )
-            return (
-                self.export_tool.date_renderer(),
-                StatusTone.SUCCESS,
-            )
-
-        self._run(self.export_tool, export, destination=destination)
+        self._run(
+            self.export_tool,
+            "Preparing CSV export…",
+            lambda operations: operations.export_csv_bundle(destination),
+            destination=destination,
+        )
 
     def _repair_search_index(self) -> None:
-        def repair() -> tuple[str, StatusTone]:
-            self._operations.repair_search_index()
-            return (
-                "Search index repaired from canonical Prediction history.",
-                StatusTone.SUCCESS,
-            )
-
-        self._run(self.search_tool, repair)
+        self._run(
+            self.search_tool,
+            "Repairing search index…",
+            lambda operations: operations.repair_search_index(),
+        )
 
     def _manage_tags(self) -> None:
         dialog = TagManagerDialog(self._operations, self)
@@ -468,6 +564,7 @@ class SettingsScreen(QWidget):
         )
 
     def _show_last_backup(self, value: datetime | None) -> None:
+        self._last_backup_at = value
         self.last_backup_label.setText(
             "Last successful backup: Not yet"
             if value is None

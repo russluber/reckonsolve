@@ -37,9 +37,9 @@ def test_percent_axes_label_true_tick_positions_without_changing_y_axis(qapp, ti
 
 def test_calibration_geometry_uses_actual_means_and_omits_empty_bins() -> None:
     bins = (
-        CalibrationBin(0, 9, 2, 4.5, 50.0),
-        CalibrationBin(10, 19, 0, None, None),
-        CalibrationBin(90, 100, 1, 100.0, 0.0),
+        CalibrationBin(0, 9, 2, 4.5, yes_count=1),
+        CalibrationBin(10, 19, 0, None, yes_count=0),
+        CalibrationBin(90, 100, 1, 100.0, yes_count=0),
     )
 
     markers = calculate_calibration_markers(bins, PLOT)
@@ -54,7 +54,7 @@ def test_calibration_geometry_uses_actual_means_and_omits_empty_bins() -> None:
 def test_calibration_geometry_rejects_incomplete_occupied_bin() -> None:
     with pytest.raises(ValueError, match="require both means"):
         calculate_calibration_markers(
-            (CalibrationBin(0, 9, 1, None, 0.0),),
+            (CalibrationBin(0, 9, 1, None, yes_count=0),),
             PLOT,
         )
 
@@ -63,7 +63,7 @@ def test_calibration_widget_renders_and_exposes_nonvisual_summary(qtbot):
     calibration = CalibrationChart(scatter=True)
     qtbot.addWidget(calibration)
     calibration.resize(640, 300)
-    calibration.set_bins((CalibrationBin(20, 29, 3, 25.0, 33.333),))
+    calibration.set_bins((CalibrationBin(20, 29, 3, 25.0, yes_count=1),))
     calibration.show()
     assert not calibration.grab().isNull()
     assert "20-29%: 3 scored" in calibration.accessibleDescription()
@@ -95,11 +95,11 @@ def test_calibration_scatter_has_no_connectors_and_preserves_bin_positions(
     qtbot.addWidget(chart)
     chart.resize(640, 300)
     occupied = (
-        CalibrationBin(0, 9, 4, 5.0, 0.0),
-        CalibrationBin(60, 69, 10, 64.0, 40.0),
-        CalibrationBin(90, 100, 6, 100.0, 100.0),
+        CalibrationBin(0, 9, 4, 5.0, yes_count=0),
+        CalibrationBin(60, 69, 10, 64.0, yes_count=4),
+        CalibrationBin(90, 100, 6, 100.0, yes_count=6),
     )[:occupied_count]
-    bins = (*occupied, CalibrationBin(30, 39, 0, None, None))
+    bins = (*occupied, CalibrationBin(30, 39, 0, None, yes_count=0))
     chart.set_bins(bins)
     chart.show()
     qtbot.wait(10)
@@ -153,7 +153,7 @@ def test_trajectory_diamonds_use_shared_semantic_accent(qtbot, monkeypatch, dark
     palette.setColor(QPalette.ColorRole.Highlight, QColor("#008000"))
     palette.setColor(QPalette.ColorRole.Mid, QColor("#151515"))
     chart.setPalette(palette)
-    chart.set_bins((CalibrationBin(60, 69, 10, 64.0, 40.0),))
+    chart.set_bins((CalibrationBin(60, 69, 10, 64.0, yes_count=4),))
     chart.resize(640, 300)
     chart.show()
     chart.grab()

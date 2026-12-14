@@ -143,7 +143,7 @@ def test_mixed_export_replays_later_answers_and_corrected_exact_values(tmp_path)
             recovered.close()
 
 
-def test_cli_export_uses_same_format_five_bundle(tmp_path):
+def test_cli_export_uses_same_format_six_bundle(tmp_path):
     database = Database.open(tmp_path / "cli.sqlite3")
     try:
         ops = PredictionOperations(database, Clock(), UTC)
@@ -151,7 +151,7 @@ def test_cli_export_uses_same_format_five_bundle(tmp_path):
         output, errors = io.StringIO(), io.StringIO()
         session = PromptSession(io.StringIO(), output, errors)
         export_csv_interactively(ops, session, tmp_path / "cli.zip")
-        assert "format version 5" in output.getvalue() and not errors.getvalue()
+        assert "format version 6" in output.getvalue() and not errors.getvalue()
         with ZipFile(tmp_path / "cli.zip") as archive:
             assert len(rows(archive, "one_shot_effective_facts.csv")) == 1
     finally:

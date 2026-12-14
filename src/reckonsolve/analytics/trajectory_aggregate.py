@@ -140,7 +140,5 @@ def _final_calibration_bins(
     scored: tuple[TrajectoryScoredPrediction, ...],
 ) -> tuple[CalibrationBin, ...]:
     return calibration_bins(
-        tuple(
-            (item.final_probability_percent, item.scorecard.outcome) for item in scored
-        )
+        (item.final_probability_percent, item.scorecard.outcome) for item in scored
     )

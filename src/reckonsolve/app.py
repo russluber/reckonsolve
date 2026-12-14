@@ -59,8 +59,13 @@ class ApplicationRuntime:
             raise LocationError(
                 "This isolated database was opened without relocation settings."
             )
+        if self.window._settings_screen.busy:
+            raise LocationError(
+                "Wait for the current Settings tool to finish before moving the journal."
+            )
         self.window.setEnabled(False)
         try:
+            self.window._settings_screen.drain()
             for reads in (
                 self.window._journal_screen.retrieval,
                 self.window._analytics_screen.retrieval,

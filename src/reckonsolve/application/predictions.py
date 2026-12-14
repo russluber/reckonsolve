@@ -1862,11 +1862,30 @@ class PredictionOperations:
             suggested_export_filename=f"reckonsolve-export-{suffix}.zip",
         )
 
+    @contextmanager
+    def independent_settings(
+        self, *, readonly: bool
+    ) -> Iterator["PredictionOperations"]:
+        """Own the tool's connection from open through receipt or rollback."""
+        try:
+            database = self._database.open_for_tool(readonly=readonly)
+        except (sqlite3.Error, OSError) as error:
+            raise ApplicationError(
+                f"The journal could not be opened. {error}"
+            ) from error
+        try:
+            yield PredictionOperations(database, self._clock, self._local_timezone)
+        finally:
+            database.close()
+
     def create_backup(self, destination: Path) -> BackupResult:
         """Create a verified SQLite recovery file and record its success time."""
 
         try:
-            created_destination = self._transfer_repository.create_backup(destination)
+            with translate_read_errors():
+                created_destination = self._transfer_repository.create_backup(
+                    destination
+                )
         except (OSError, sqlite3.Error, ValueError) as error:
             raise BackupError(f"The backup could not be created. {error}") from error
 

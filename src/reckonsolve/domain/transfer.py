@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+CSV_FORMAT_VERSION = 6
+
 
 @dataclass(frozen=True, slots=True)
 class DataManagementStatus:

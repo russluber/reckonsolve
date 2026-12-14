@@ -149,20 +149,8 @@ def summarize_one_shot_analytics(
                     score,
                 )
             )
-    bins = calibration_bins(
-        tuple((item.probability_percent, item.outcome) for item in binary)
-    )
-    proportions = tuple(
-        Proportion(
-            sum(
-                item.outcome is BinaryOutcome.YES
-                for item in binary
-                if band.lower_percent <= item.probability_percent <= band.upper_percent
-            ),
-            band.count,
-        )
-        for band in bins
-    )
+    bins = calibration_bins((item.probability_percent, item.outcome) for item in binary)
+    proportions = tuple(Proportion(band.yes_count, band.count) for band in bins)
 
     def group(constraint: NumericValueConstraint) -> QuantileCalibrationGroup:
         return quantile_calibration_group(

@@ -138,6 +138,7 @@ class MainWindow(QMainWindow):
         )
         self._analytics_screen = AnalyticsScreen(operations)
         self._settings_screen = SettingsScreen(operations)
+        self._settings_screen.busy_changed.connect(self._settings_busy_changed)
         self._screens = {
             Route.JOURNAL: self._journal_screen,
             Route.NEW: self._creation_stack,
@@ -206,8 +207,16 @@ class MainWindow(QMainWindow):
     def current_screen_name(self) -> str:
         return self.workspace.current.route.value
 
+    def _settings_busy_changed(self, busy: bool) -> None:
+        for button in (
+            self._toolbar.back,
+            self._toolbar.home,
+            self._toolbar.performance,
+        ):
+            button.setDisabled(busy or self.archive_blocked)
+
     def navigate_to(self, name: str) -> None:
-        if self.archive_blocked:
+        if self.archive_blocked or self._settings_screen.busy:
             return
         # Old internal route callers are adapted; retired names are never visible.
         name = {
@@ -309,7 +318,7 @@ class MainWindow(QMainWindow):
         self._settings_screen.set_date_format(self.display_date_format)
 
     def return_to_source(self) -> None:
-        if self.archive_blocked:
+        if self.archive_blocked or self._settings_screen.busy:
             return
         route = self.workspace.current.route
         if route is Route.JOURNAL:
@@ -457,7 +466,6 @@ class MainWindow(QMainWindow):
         self._settings_screen.set_date_format(value)
         update_date_inputs(self)
         self._journal_screen._sync_controls()
-        self._settings_screen.refresh()
         if not self._save_presentation_state():
             self._show_routine_notification(
                 "Date format changed for this session, but the preference could not be remembered."
@@ -508,6 +516,7 @@ class MainWindow(QMainWindow):
                 event.ignore()
                 return
             self.creation_task.reset()
+        self._settings_screen.drain()
         self._journal_screen.close_retrieval()
         self._analytics_screen.close_retrieval()
         self.appearance.close()

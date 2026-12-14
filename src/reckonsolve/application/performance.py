@@ -24,7 +24,7 @@ from reckonsolve.domain.analytics import (
     QuantileAnalyticsSource,
     TrajectoryAnalyticsSource,
 )
-from reckonsolve.domain.predictions import BinaryOutcome, PredictionType
+from reckonsolve.domain.predictions import PredictionType
 from reckonsolve.domain.tags import TagLibraryItem
 
 from .errors import ApplicationError, ValidationError
@@ -184,16 +184,7 @@ def summarize_performance(
         observed = ()
         if isinstance(data, TrajectoryAnalyticsSnapshot):
             observed = tuple(
-                Proportion(
-                    sum(
-                        item.scorecard.outcome is BinaryOutcome.YES
-                        for item in data.scored_predictions
-                        if band.lower_percent
-                        <= item.final_probability_percent
-                        <= band.upper_percent
-                    ),
-                    band.count,
-                )
+                Proportion(band.yes_count, band.count)
                 for band in data.final_calibration_bins
             )
         elif isinstance(data, OneShotBinaryAnalytics):

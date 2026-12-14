@@ -523,3 +523,36 @@ def test_inaccessible_move_metadata_is_not_treated_as_absent(relocation, monkeyp
     monkeypatch.setattr(Path, "lstat", denied)
     with pytest.raises(LocationError, match="inaccessible"):
         open_location(store.root, store.identity)
+
+
+def test_streamed_source_certificate_checks_prefix_length_and_complete_tail(tmp_path):
+    from reckonsolve.data.relocation_snapshot import (
+        digest,
+        file_digest,
+        matches_protected_source,
+        source_fingerprint,
+    )
+
+    source = tmp_path / "synthetic.bin"
+    original = b"original"
+    notice = b"replaced"
+    tail = bytes(range(256)) * 4096
+    image = original + tail
+    source.write_bytes(image)
+    header, expected = source_fingerprint(source, len(notice))
+    assert header == original and expected == digest(image) == file_digest(source)
+    for prefix in (original, notice, notice[:3] + original[3:]):
+        source.write_bytes(prefix + tail)
+        assert matches_protected_source(source, header, notice, expected)
+    for data in (notice, notice[:3]):
+        source.write_bytes(data)
+        assert matches_protected_source(source, header, notice, expected)
+    for data in (
+        notice + tail[:-1],
+        notice + tail + b"!",
+        b"!" + image[1:],
+        image[:-1] + b"!",
+        notice + b"!",
+    ):
+        source.write_bytes(data)
+        assert not matches_protected_source(source, header, notice, expected)

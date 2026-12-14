@@ -63,11 +63,14 @@ refresh/navigation/restart.
 recovery. `data/location_native.py` supplies Win32 lease, file identity, storage
 validation, write fencing and durable metadata writes.
 `data/relocation_snapshot.py` creates and verifies complete supported SQLite
-images, including committed WAL state.
+images, including committed WAL state. Raw file and sidecar checks stream
+the bytes separately from SQLite image verification. Recovery retains the
+original header prefix to verify a partially written retirement notice.
 
-The initiating GUI drains read workers and closes its database and shared
-lease. Under the exclusive lease and native file fence, the move verifies separate
-recovery and destination images, then records the phase and protects the old path
+The GUI blocks relocation while a Settings tool is running. Before the move,
+it drains workers and closes its database and shared lease. Under the exclusive
+lease and native file fence, the move verifies separate recovery and destination
+images, then records the phase and protects the old path
 before retiring its header. The write fence excludes already-open legacy
 writers. Persistent old-path protection blocks them after the move, including
 paths with WAL. A failed unprotected move can reconnect the original database
@@ -110,8 +113,10 @@ and [ADR 0019](decisions/0019-retire-legacy-runtime-without-rebuilding-history.m
 Use the ordered migration registry with applied migrations immutable. Before
 modifying a supported older journal, `data/upgrade.py` revalidates the source
 inside an exclusive SQLite transaction and verifies a complete pre-upgrade image.
-If Saved Views exist, desktop confirmation is required. Cancellation or failure
-rolls back writes, and a verified recovery image can remain. Schema 21 removes
+It compares the recovery file with the protected image in chunks through the
+end of the file. If Saved Views exist, desktop confirmation is required.
+Cancellation or failure rolls back writes, and a verified recovery image can
+remain. Schema 21 removes
 only the retired Saved View tables and dependencies and adds immutable One-Shot
 correction provenance. Persistent writer guards prevent an already-open older
 connection from writing after upgrade. See
@@ -262,6 +267,10 @@ and loads the canonical sources and tags in one checked read snapshot.
 It retains the full filter choices while loading Adaptive revisions and
 terminal histories in bounded groups for the selected scope. The
 application computes four section results with independent Numeric-unit filters.
+Each Binary section counts observations and Yes outcomes in a single pass over
+its own calibration data. The same counts supply proportions and uncertainty
+intervals. Adaptive Numeric reuses the initial WIS when the first revision is
+also the last eligible revision before cutoff.
 Global archive refusal blocks the report. An isolated calculation error remains
 associated with its section. No calibration, score or raw cross-question WIS
 aggregate is persisted by the UI.
@@ -298,22 +307,33 @@ and `ui/icons.py` own semantic roles, reusable accessible controls and local
 assets. `ui/presentation_settings.py` handles safe geometry, appearance and date
 preferences independently of SQLite. `ui/settings_tools.py` and
 `ui/settings_screen.py` retain selectable tool feedback for the current visit.
-Persistent backup metadata belongs to the data operation. The
+A single Settings worker runs backup, CSV export or search repair. It opens the
+existing journal on its own connection, read-only for export and writable for
+repair or the backup receipt. Opening this connection never creates or upgrades
+a journal. Settings pauses navigation and other data tools until the UI thread
+handles the result. Closing the window joins the worker and delivers any pending
+result exactly once. Persistent backup metadata belongs to the data operation. The
 [desktop contract](product-spec.md#34-desktop-presentation-contract) owns
 workflow and presentation requirements. The [user guide](guides/user-guide.md)
 describes the controls users see.
 
 ## 10. Backup, export, and private packaging
 
-`data/database.py` verifies the completed temporary SQLite image against the
-full migration registry and forecast contracts, then checks SQLite integrity and
-foreign keys before atomic replacement. `data/transfer.py` delegates backup to
-that operation and stages and verifies export ZIPs. The backup includes issued IDs, canonical data, settings and
+`data/database.py` limits consecutive busy or locked SQLite backup steps
+to the connection's busy timeout. Progress resets the wait. It verifies the
+completed temporary image against the full migration registry and forecast
+contracts, then checks SQLite integrity and foreign keys before atomic
+replacement. The backup includes issued IDs, canonical data, settings and
 derived search state, separate from the host bootstrap and presentation files.
-The analytical ZIP uses one checked snapshot. Its relational format-6 dictionary
-explains exact Numeric values, model identities and original/effective One-Shot
-corrections, including later-answer replay and `source_action`. CSV is for
-analysis. Restoring a supported archive uses SQLite recovery and normal admission.
+
+`data/transfer.py` checks the export destination before reading the CSV tables.
+It streams ordered rows from one checked snapshot into temporary buffers, each
+of which spills to disk above 64 KiB. The snapshot ends before compression.
+The exporter checks ZIP member names and checksums before replacing the
+destination. The format-6 dictionary explains exact Numeric values, model
+identities and original/effective One-Shot corrections, including later-answer
+replay and `source_action`. CSV is for analysis. Restoring a supported archive
+uses SQLite recovery and normal admission.
 
 The private Windows build collects local styles, icons, notices and runtime
 libraries from the pinned packaging group. Test the copied bundle with disposable

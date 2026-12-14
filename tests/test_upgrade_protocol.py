@@ -596,3 +596,15 @@ def test_current_archive_upgrade_boundary_does_not_take_exclusion_again(tmp_path
     finally:
         reader.execute("ROLLBACK")
         reader.close()
+
+
+def test_recovery_comparison_checks_full_image_in_chunks(tmp_path):
+    from reckonsolve.data.upgrade import _matches_image
+
+    image = bytes(range(256)) * 2048
+    copy = tmp_path / "image.bin"
+    copy.write_bytes(image)
+    assert _matches_image(copy, image)
+    for data in (image[:-1], image + b"x", image[:-1] + b"x", b"x" + image[1:]):
+        copy.write_bytes(data)
+        assert not _matches_image(copy, image)

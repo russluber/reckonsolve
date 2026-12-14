@@ -147,6 +147,7 @@ def test_date_order_reformats_existing_settings_receipt_without_another_backup(
         )
         screen = w._settings_screen
         screen.backup_button.click()
+        qtbot.waitUntil(lambda: not screen.busy)
         before = w.operations.get_data_management_status().last_successful_backup_at
         original = screen.backup_tool.result.text()
         screen.date_format_input.setCurrentIndex(

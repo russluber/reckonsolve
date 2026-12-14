@@ -262,3 +262,23 @@ def test_selection_rejects_wrong_model_cross_question_and_invalid_history():
             (ValueError, ForecastContractValidationError, PredictionValidationError)
         ):
             select_final_revision(CONTRACT, DEFINITION, bad, timing)
+
+
+@pytest.mark.parametrize(("minutes", "calls"), [(0, 0), (30, 1), (31, 2)])
+def test_scorecard_only_computes_wis_for_distinct_selected_revisions(
+    monkeypatch, minutes, calls
+):
+    from unittest.mock import Mock
+
+    score = Mock(wraps=weighted_interval_score)
+    monkeypatch.setattr(
+        "reckonsolve.analytics.quantiles.weighted_interval_score", score
+    )
+    timing = ResolutionTiming(
+        EffectiveResolutionTime(T0 + timedelta(minutes=minutes)),
+        T0 + timedelta(hours=4),
+    )
+    result = quantile_scorecard(CONTRACT, DEFINITION, revisions(), timing, actual(2))
+    assert score.call_count == calls
+    if calls == 1:
+        assert result.initial is result.final and result.delta_wis == 0

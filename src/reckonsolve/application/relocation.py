@@ -30,7 +30,10 @@ from reckonsolve.data.location_native import (
 )
 from reckonsolve.data.relocation_snapshot import (
     digest,
+    file_digest,
+    matches_protected_source,
     snapshot,
+    source_fingerprint,
     verify_image,
     write_image,
 )
@@ -155,7 +158,7 @@ class RelocationService:
                     "There is not enough free space for the complete recovery and destination copies."
                 )
             notice = self._notice(review)
-            raw = review.source.read_bytes()
+            prefix, raw_digest = source_fingerprint(review.source, len(notice))
             state = {
                 **self.store.base_state("preparing"),
                 "move_id": review.move_id,
@@ -165,8 +168,8 @@ class RelocationService:
                 "source_identity": list(source_fence.identity),
                 "prior_locator": self.store.locator(),
                 "image_sha256": digest(image),
-                "raw_sha256": digest(raw),
-                "raw_prefix": base64.b64encode(raw[: len(notice)]).decode("ascii"),
+                "raw_sha256": raw_digest,
+                "raw_prefix": base64.b64encode(prefix).decode("ascii"),
                 "notice": base64.b64encode(notice).decode("ascii"),
                 "sidecars": self._sidecars(review.source),
                 "target_identity": None,
@@ -184,6 +187,7 @@ class RelocationService:
             write_image(review.recovery, image)
             self.checkpoint("recovery_verified")
             write_image(review.destination, image)
+            del image
             with FileFence(review.destination) as target_fence:
                 state.update(
                     status="protected", target_identity=list(target_fence.identity)
@@ -225,7 +229,7 @@ class RelocationService:
     @staticmethod
     def _sidecars(source: Path) -> dict:
         return {
-            suffix: digest(Path(str(source) + suffix).read_bytes())
+            suffix: file_digest(Path(str(source) + suffix))
             for suffix in ("-wal", "-journal")
             if Path(str(source) + suffix).exists()
         }
@@ -333,7 +337,6 @@ class RelocationService:
             raise LocationError(
                 "The original pathname is no longer write-protected. Recovery stopped."
             )
-        raw = source.read_bytes()
         try:
             original = base64.b64decode(state["raw_prefix"], validate=True)
             notice = base64.b64decode(state["notice"], validate=True)
@@ -341,20 +344,8 @@ class RelocationService:
             raise LocationError(
                 "The source protection certificate is malformed."
             ) from error
-        known_retirement = len(raw) <= len(notice) and notice.startswith(raw)
-        known_original = (
-            len(raw) >= len(original)
-            and len(notice) == len(original)
-            and digest(original + raw[len(original) :]) == state["raw_sha256"]
-            and not any(
-                value not in (a, b)
-                for value, a, b in zip(
-                    raw[: len(original)], original, notice, strict=True
-                )
-            )
-        )
         if (
-            not (known_retirement or known_original)
+            not matches_protected_source(source, original, notice, state["raw_sha256"])
             or self._sidecars(source) != state["sidecars"]
         ):
             raise LocationError(

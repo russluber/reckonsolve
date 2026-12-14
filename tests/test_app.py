@@ -255,10 +255,12 @@ def test_settings_backup_and_export_work_end_to_end_across_restart(
         runtime.window.findChild(QPushButton, "backUpNowButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not runtime.window._settings_screen.busy)
     qtbot.mouseClick(
         runtime.window.findChild(QPushButton, "exportCsvBundleButton"),
         Qt.MouseButton.LeftButton,
     )
+    qtbot.waitUntil(lambda: not runtime.window._settings_screen.busy)
 
     assert backup_path.is_file()
     assert export_path.is_file()
@@ -1518,3 +1520,102 @@ def _set_exact_deadline(window):
     deadline.use_offset.setChecked(True)
     deadline.editor.setDate(QDate(2099, 12, 30))
     deadline.offset.setText("+00:00")
+
+
+def test_settings_worker_owns_connection_serializes_and_drains_before_close(
+    tmp_path, qtbot, monkeypatch
+):
+    from threading import Event, get_ident
+
+    from reckonsolve.data.transfer import DataTransferRepository
+
+    runtime = create_runtime(database_path=tmp_path / "source.sqlite3")
+    window = runtime.window
+    qtbot.addWidget(window)
+    window.show()
+    window.navigate_to("Settings")
+    screen = window._settings_screen
+    destination = tmp_path / "complete.sqlite3"
+    monkeypatch.setattr(
+        QFileDialog, "getSaveFileName", lambda *_: (str(destination), "")
+    )
+    started, release = Event(), Event()
+    original = DataTransferRepository.create_backup
+    workers = []
+
+    def held(repository, path):
+        workers.append((get_ident(), repository._database))
+        started.set()
+        assert release.wait(10)
+        return original(repository, path)
+
+    monkeypatch.setattr(DataTransferRepository, "create_backup", held)
+    states = []
+    screen.busy_changed.connect(states.append)
+    try:
+        screen.backup_button.click()
+        qtbot.waitUntil(started.is_set)
+        assert workers[0][0] != get_ident()
+        assert workers[0][1] is not runtime.database
+        assert screen.busy and not screen.export_button.isEnabled()
+        assert not screen.manage_tags_button.isEnabled()
+        assert not window._toolbar.back.isEnabled()
+        assert window._toolbar.appearance.isEnabled()
+        monkeypatch.setattr(
+            screen._operations,
+            "get_data_management_status",
+            lambda: pytest.fail("date formatting queried the busy journal"),
+        )
+        screen.date_format_input.setCurrentIndex(
+            (screen.date_format_input.currentIndex() + 1)
+            % screen.date_format_input.count()
+        )
+        assert not destination.exists()
+        window.navigate_to("Journal")
+        window.return_to_source()
+        assert window.current_screen_name == "Settings"
+        screen.repair_search_button.click()
+        assert states == [True]
+    finally:
+        release.set()
+        runtime.close()
+    assert not workers[0][1].is_open and not runtime.database.is_open
+    assert destination.is_file()
+    assert not screen.busy and str(destination) in screen.backup_tool.result.text()
+    qtbot.wait(20)
+    assert states == [True, False]
+
+
+def test_settings_repair_uses_existing_journal_and_reports_archive_refusal(
+    tmp_path, qtbot, monkeypatch
+):
+    path = tmp_path / "source.sqlite3"
+    runtime = create_runtime(database_path=path)
+    window = runtime.window
+    qtbot.addWidget(window)
+    window.show()
+    window.navigate_to("Settings")
+    screen = window._settings_screen
+    refused = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: refused.append(args))
+    try:
+        connection = runtime.database._require_connection()
+        connection.execute("UPDATE search_index_state SET document_count = 5")
+        screen.repair_search_button.click()
+        qtbot.waitUntil(lambda: not screen.busy)
+        assert "repaired" in screen.search_tool.result.text()
+        runtime.database.check_search_index()
+        connection.execute(
+            "UPDATE schema_migrations SET name = 'changed' WHERE version = 2"
+        )
+        screen.repair_search_button.click()
+        qtbot.waitUntil(lambda: window.archive_blocked)
+        assert refused and not screen.busy
+        assert (
+            connection.execute(
+                "SELECT name FROM schema_migrations WHERE version=2"
+            ).fetchone()[0]
+            == "changed"
+        )
+    finally:
+        runtime.close()

@@ -9,7 +9,11 @@ from zipfile import ZipFile
 import pytest
 from supported_fixtures import create_binary, create_numeric
 
-from reckonsolve.application.errors import BackupError, CsvExportError
+from reckonsolve.application.errors import (
+    BackupError,
+    CsvExportError,
+    DatabaseBusyError,
+)
 from reckonsolve.application.predictions import PredictionOperations
 from reckonsolve.data.database import Database
 from reckonsolve.data.migrations import InvalidMigrationHistoryError, MigrationError
@@ -556,3 +560,199 @@ def _create_complete_numeric_history(operations: PredictionOperations):
 def _read_csv(archive: ZipFile, filename: str) -> list[dict[str, str]]:
     text = archive.read(filename).decode("utf-8-sig")
     return list(csv.DictReader(io.StringIO(text, newline="")))
+
+
+@pytest.mark.parametrize("release", [True, False])
+def test_backup_retries_lock_and_preserves_previous_receipt_on_timeout(
+    tmp_path, monkeypatch, release
+):
+    path = tmp_path / "source.sqlite3"
+    destination = tmp_path / "backup.sqlite3"
+    with (
+        closing(Database.open(path)) as db,
+        closing(sqlite3.connect(path, autocommit=True)) as other,
+    ):
+        operations = PredictionOperations(db, FixedClock(), UTC)
+        first = operations.create_backup(destination)
+        previous = destination.read_bytes()
+        created = create_binary(operations, "Delayed backup", 60)
+        source = db._require_connection()
+        source.execute("PRAGMA busy_timeout = 150")
+        other.execute("BEGIN EXCLUSIVE")
+        retries = []
+
+        def now():
+            retries.append(True)
+            if release and len(retries) == 2:
+                other.execute("ROLLBACK")
+            return len(retries) * 0.1
+
+        monkeypatch.setattr("reckonsolve.data.database.monotonic", now)
+        try:
+            if release:
+                receipt = operations.create_backup(destination)
+                assert len(retries) == 2 and receipt.completed_at > first.completed_at
+                assert (
+                    SettingsRepository(db).get_last_successful_backup_at()
+                    == receipt.completed_at
+                )
+                with closing(Database.open(destination, allow_create=False)) as copy:
+                    assert (
+                        PredictionOperations(copy, FixedClock())
+                        .get_prediction(created.prediction_id)
+                        .question
+                        == created.question
+                    )
+            else:
+                with pytest.raises(DatabaseBusyError, match="busy"):
+                    operations.create_backup(destination)
+                assert len(retries) == 3
+                other.execute("ROLLBACK")
+                assert destination.read_bytes() == previous
+                assert (
+                    SettingsRepository(db).get_last_successful_backup_at()
+                    == first.completed_at
+                )
+        finally:
+            if other.in_transaction:
+                other.execute("ROLLBACK")
+        assert source.execute("PRAGMA busy_timeout").fetchone()[0] == 150
+        assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_backup_progress_does_not_time_out_healthy_large_copies(tmp_path, monkeypatch):
+    from reckonsolve.data.database import _copy_backup
+
+    # Two short stalls separated by productive copying may span a long time.
+    ticks = iter((0.0, 0.1, 60.0, 60.1))
+    monkeypatch.setattr("reckonsolve.data.database.monotonic", lambda: next(ticks))
+
+    class Source:
+        def execute(self, statement):
+            return connection.execute(statement)
+
+        def backup(self, target, *, pages, sleep, progress):
+            for remaining in (512, 256):
+                progress(sqlite3.SQLITE_LOCKED, remaining, 768)
+                progress(sqlite3.SQLITE_BUSY, remaining, 768)
+                progress(sqlite3.SQLITE_OK, remaining - 256, 768)
+            progress(sqlite3.SQLITE_DONE, 0, 768)
+
+    with closing(sqlite3.connect(":memory:")) as connection:
+        connection.execute("PRAGMA busy_timeout = 250")
+        _copy_backup(Source(), connection)
+        assert connection.execute("PRAGMA busy_timeout").fetchone()[0] == 250
+
+
+def test_invalid_export_destination_stops_before_csv_reads(tmp_path, monkeypatch):
+    with closing(Database.open(tmp_path / "journal.sqlite3")) as db:
+        operations = PredictionOperations(db, FixedClock())
+        monkeypatch.setattr(
+            "reckonsolve.data.transfer._stage_csv",
+            lambda *_: pytest.fail("read a table for an invalid destination"),
+        )
+        for destination in (db.path, tmp_path, tmp_path / "missing" / "export.zip"):
+            with pytest.raises(CsvExportError):
+                operations.export_csv_bundle(destination)
+            assert not db._require_connection().in_transaction
+        assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_csv_spills_large_rows_and_releases_snapshot_before_compression(
+    tmp_path, monkeypatch
+):
+    from reckonsolve.data import transfer
+
+    path = tmp_path / "journal.sqlite3"
+    with closing(Database.open(path)) as db, closing(Database.open(path)) as writer:
+        connection = db._require_connection()
+        connection.execute("PRAGMA journal_mode = WAL")
+        clock = FixedClock()
+        ops = PredictionOperations(db, clock, UTC)
+        external = PredictionOperations(writer, clock, UTC)
+        prose = ('Café, "pine"\n' * 6000).strip()
+        prediction = create_binary(ops, "Sample count", 30, background=prose)
+        stage = transfer._stage_csv
+        write = transfer._write_archive_member
+        members = []
+
+        def observe_stage(active, table, member):
+            assert (
+                active.in_transaction
+                and active.execute("PRAGMA query_only").fetchone()[0]
+            )
+            stage(active, table, member)
+            members.append(member)
+            if table.filename == "predictions.csv":
+                assert member.tell() > transfer._CSV_SPOOL_LIMIT
+                external.revise_forecast(
+                    prediction.prediction_id,
+                    80,
+                    expected_revision_id=prediction.current_revision_id,
+                    expected_metadata_version=prediction.metadata_version,
+                )
+
+        def observe_write(*args):
+            assert not connection.in_transaction
+            write(*args)
+
+        monkeypatch.setattr(transfer, "_stage_csv", observe_stage)
+        monkeypatch.setattr(transfer, "_write_archive_member", observe_write)
+        destination = tmp_path / "snapshot.zip"
+        ops.export_csv_bundle(destination)
+        assert all(m.closed for m in members)
+        assert len(ops.list_forecast_revisions(prediction.prediction_id)) == 2
+        with ZipFile(destination) as archive:
+            assert _read_csv(archive, "predictions.csv")[0]["background"] == prose
+            (revision,) = _read_csv(archive, "forecast_revisions.csv")
+            assert revision["probability_percent"] == "30"
+            for filename in EXPORT_ARCHIVE_NAMES[:-1]:
+                payload = archive.read(filename)
+                assert payload.startswith(b'\xef\xbb\xbf"') and payload.endswith(
+                    b'"\r\n'
+                )
+
+
+def test_failed_spool_closes_every_member_and_keeps_old_zip(tmp_path, monkeypatch):
+    from reckonsolve.data import transfer
+
+    with closing(Database.open(tmp_path / "source.sqlite3")) as db:
+        operations = PredictionOperations(db, FixedClock())
+        destination = tmp_path / "export.zip"
+        destination.write_bytes(b"previous")
+        members = []
+        stage = transfer._stage_csv
+
+        def fail(connection, table, member):
+            members.append(member)
+            stage(connection, table, member)
+            member.rollover()
+            if len(members) == 3:
+                raise OSError("staging interrupted")
+
+        monkeypatch.setattr(transfer, "_stage_csv", fail)
+        with pytest.raises(CsvExportError, match="staging interrupted"):
+            operations.export_csv_bundle(destination)
+        assert len(members) == 3 and all(member.closed for member in members)
+        assert not db._require_connection().in_transaction
+        assert destination.read_bytes() == b"previous"
+        assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_export_rejects_mismatched_columns_even_on_an_empty_table(
+    tmp_path, monkeypatch
+):
+    from dataclasses import replace
+
+    from reckonsolve.data import transfer
+
+    with closing(Database.open(tmp_path / "source.sqlite3")) as db:
+        first, *others = transfer._CSV_TABLES
+        wrong = replace(first, columns=first.columns[::-1])
+        monkeypatch.setattr(transfer, "_CSV_TABLES", (wrong, *others))
+        destination = tmp_path / "export.zip"
+        with pytest.raises(CsvExportError, match="column order"):
+            PredictionOperations(db, FixedClock()).export_csv_bundle(destination)
+        assert not db._require_connection().in_transaction
+        assert not destination.exists()
+        assert not list(tmp_path.glob("*.tmp"))

@@ -105,6 +105,17 @@ def upgrade_with_recovery(
         raise
 
 
+def _matches_image(path: Path, image: bytes) -> bool:
+    """Compare every protected byte and reject any truncation or suffix."""
+    offset = 0
+    with path.open("rb") as stream:
+        while chunk := stream.read(128 * 1024):
+            if not image.startswith(chunk, offset):
+                return False
+            offset += len(chunk)
+    return offset == len(image)
+
+
 def _protect_snapshot(
     connection: sqlite3.Connection,
     path: Path,
@@ -133,7 +144,7 @@ def _protect_snapshot(
                 )
         finally:
             snapshot.close()
-        if recovery.read_bytes() != image:
+        if not _matches_image(recovery, image):
             raise MigrationError("The recovery copy differs from the protected image.")
         return recovery
     except BaseException:

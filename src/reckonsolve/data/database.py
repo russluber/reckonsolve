@@ -6,6 +6,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from time import monotonic
 
 from .forecast_contracts import check_forecast_contract_integrity
 from .migrations import (
@@ -28,6 +29,33 @@ from .search_index import (
 )
 from .upgrade import UpgradeReview, upgrade_with_recovery
 from .writer_contract import register_writer
+
+
+def _copy_backup(source: sqlite3.Connection, target: sqlite3.Connection) -> None:
+    """Bound SQLite's repeated lock retries without timing healthy page copies."""
+    timeout_ms = source.execute("PRAGMA busy_timeout").fetchone()[0]
+    stalled_since = None
+
+    def progress(status: int, remaining: int, total: int) -> None:
+        nonlocal stalled_since
+        if status & 0xFF not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            stalled_since = None
+            return
+        now = monotonic()
+        if stalled_since is None:
+            stalled_since = now
+        if now - stalled_since >= timeout_ms / 1000:
+            error = sqlite3.OperationalError("The database is locked during backup.")
+            error.sqlite_errorcode = status
+            raise error
+
+    # A single SQLite step can otherwise consume the whole timeout before
+    # Python even gets the first progress callback.
+    source.execute("PRAGMA busy_timeout = 0")
+    try:
+        source.backup(target, pages=256, sleep=0.05, progress=progress)
+    finally:
+        source.execute(f"PRAGMA busy_timeout = {timeout_ms}")
 
 
 class DatabaseClosedError(RuntimeError):
@@ -131,19 +159,50 @@ class Database:
         cls, path: Path, *, migrations: Sequence[Migration] = MIGRATIONS
     ) -> "Database":
         """Connect read-only; admission occurs in each coherent read snapshot."""
+        return cls._connect_existing(path, migrations, readonly=True, timeout=0.25)
+
+    def open_for_tool(self, *, readonly: bool) -> "Database":
+        """Open a worker-owned handle without creating, migrating or repairing."""
+        return self._connect_existing(
+            self.path,
+            self.migrations,
+            readonly=readonly,
+            timeout=5.0,
+            search_enabled=self._search_enabled,
+        )
+
+    @classmethod
+    def _connect_existing(
+        cls,
+        path: Path,
+        migrations: Sequence[Migration],
+        *,
+        readonly: bool,
+        timeout: float,
+        search_enabled: bool = True,
+    ) -> "Database":
+        mode = "ro" if readonly else "rw"
         connection = sqlite3.connect(
-            Path(path).resolve().as_uri() + "?mode=ro",
+            Path(path).resolve().as_uri() + f"?mode={mode}",
             uri=True,
             autocommit=True,
-            timeout=0.25,
+            timeout=timeout,
         )
         connection.row_factory = sqlite3.Row
         try:
+            if not readonly:
+                register_writer(connection)
             connection.execute("PRAGMA foreign_keys = ON")
+            if connection.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+                raise sqlite3.DatabaseError(
+                    "SQLite foreign-key enforcement could not be enabled."
+                )
         except BaseException:
             connection.close()
             raise
-        return cls(Path(path), connection, search_enabled=True, migrations=migrations)
+        return cls(
+            Path(path), connection, search_enabled=search_enabled, migrations=migrations
+        )
 
     @property
     def path(self) -> Path:
@@ -319,7 +378,7 @@ class Database:
             target = sqlite3.connect(temporary_path, autocommit=True, timeout=5.0)
             target.row_factory = sqlite3.Row
             try:
-                source.backup(target, pages=256, sleep=0.05)
+                _copy_backup(source, target)
                 validate_current_archive(target, self.migrations)
                 quick_check = target.execute("PRAGMA quick_check").fetchone()
                 if quick_check is None or quick_check[0] != "ok":

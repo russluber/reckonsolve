@@ -490,13 +490,16 @@ def test_settings_results_are_independent_persistent_selectable_and_visit_local(
         QFileDialog, "getSaveFileName", lambda *args: (next(destinations), "")
     )
     screen.backup_button.click()
+    qtbot.waitUntil(lambda: not screen.busy)
     backup = screen.backup_tool.result.text()
     last_backup = screen.last_backup_label.text()
     operations.export_error = ApplicationError("Export unavailable")
     screen.export_button.click()
+    qtbot.waitUntil(lambda: not screen.busy)
     failure = screen.export_tool.result.text()
     assert str(tmp_path / "export.zip") in failure
     screen.repair_search_button.click()
+    qtbot.waitUntil(lambda: not screen.busy)
     assert "repaired" in screen.search_tool.result.text()
     assert screen.backup_tool.result.text() == backup
     assert screen.last_backup_label.text() == last_backup
@@ -513,6 +516,7 @@ def test_settings_results_are_independent_persistent_selectable_and_visit_local(
         )
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: ("", ""))
     screen.export_button.click()
+    qtbot.waitUntil(lambda: not screen.busy)
     assert screen.export_tool.result.text() == failure
     window.navigate_to("Journal")
     window.navigate_to("Settings")
