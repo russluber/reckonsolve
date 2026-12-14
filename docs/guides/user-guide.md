@@ -169,21 +169,16 @@ If a move is interrupted, open the matching updated desktop. It offers **Keep cu
 Installed commands are a snapshot of the source and its dependencies. Keep the exact checkout and lockfile for the version you are installing. Update and [move the journal](#move-your-journal) separately.
 
 1. In the currently compatible desktop, note the **active database path** from Settings, including any relocated path, and keep the fixed bootstrap folder. Use **Back Up Now** and retain the verified SQLite file with a compatible earlier build. Close Reckonsolve windows and matching CLI commands before replacing the tool.
-2. From the checkout you are installing, prepare its locked environment and runtime constraints.
+2. From the repository root in PowerShell, run the [update script](../../tools/update_reckonsolve.ps1).
 
    ```powershell
-   uv sync --locked
-   uv export --locked --no-dev --no-emit-project --output-file build/adoption/runtime-constraints.txt
+   .\tools\update_reckonsolve.ps1
    ```
 
-3. Refresh the installed desktop and CLI together using that checkout's interpreter and constraints.
+   The script syncs the locked environment, exports the runtime constraints and reinstalls the desktop and CLI together, even when the version number is unchanged. It uses your local source, including uncommitted changes. It does not pull from Git, back up your journal or open the app.
 
-   ```powershell
-   uv tool install --force --python .venv/Scripts/python.exe --constraints build/adoption/runtime-constraints.txt .
-   ```
-
-4. Open the updated desktop first. For a supported older journal, it preserves a verified pre-upgrade SQLite copy. If Saved Views are present, review the recovery location and confirm their retirement. Cancel preserves the older active journal. See [journal compatibility](#journal-compatibility) for the archives the current app can open.
-5. Verify the same active path, representative records and histories, the four separate Performance sections, and the matching CLI. Make a fresh verified SQLite backup. Keep the earlier build and pre-upgrade copy available for recovery.
+3. After the script succeeds, run `reckonsolve` to open the updated desktop first. For a supported older journal, it preserves a verified pre-upgrade SQLite copy. If Saved Views are present, review the recovery location and confirm their retirement. Cancel preserves the older active journal. See [journal compatibility](#journal-compatibility) for the archives the current app can open.
+4. Verify the same active path, representative records and histories, the four separate Performance sections, and the matching CLI. Make a fresh verified SQLite backup. Keep the earlier build and pre-upgrade copy available for recovery.
 
 **To return to the earlier version**, make and preserve a complete current backup first. Close matching processes and restore the verified pre-upgrade copy at the recorded active path before opening the compatible earlier build. The pre-upgrade copy ends at the time it was made. Keep the newer backup for work saved after the upgrade. Reinstalling an older build alone cannot downgrade the journal. After a relocation, follow [move recovery](#move-your-journal) if the active path is uncertain.
 

@@ -36,6 +36,8 @@ The first journal open with this source preserves a verified recovery copy befor
 
 ### Development
 
+- [Refresh the installed desktop and CLI](docs/guides/user-guide.md#adopt-the-redesigned-source) from the current checkout with one PowerShell command.
+
 - Resolve branch pushes by their immutable event commit in Privacy CI, supporting
   detached Actions checkouts while retaining annotated-tag checks. Skip branch
   and tag deletions, which publish no new source.
