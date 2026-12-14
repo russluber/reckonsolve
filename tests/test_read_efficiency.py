@@ -268,12 +268,15 @@ def test_batched_queries_and_tag_updates_fit_low_sqlite_variable_limit(tmp_path)
             view=JournalView.NEEDS_POSTMORTEM,
             limit=100,
         )
+        all_matches = ops.search_predictions("elephant railway")
+        assert len(all_matches.hits) == 96
         all_numeric = ops.journal.query(query)
         assert all_numeric.total == 12
         previous = connection.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 10)
         try:
             assert ops.get_forecast_analytics() == expected
             assert ops.journal.query(query) == all_numeric
+            assert ops.search_predictions("elephant railway") == all_matches
             with trace(db) as sql:
                 ops.rename_tag(preview)
             deletes = [
@@ -409,6 +412,8 @@ def test_journal_reports_a_match_with_a_missing_owner_as_projection_damage(archi
     )
     with pytest.raises(SearchUnavailableError, match="repair"):
         ops.journal.query(JournalRequest(text="elephant"))
+    with pytest.raises(SearchUnavailableError, match="repair"):
+        ops.search_predictions("elephant")
     db.rebuild_search_index()
     assert ops.journal.query(JournalRequest(text="elephant")).total == 8
 
@@ -503,3 +508,33 @@ def test_timeline_and_projection_group_ordered_entry_corrections(archive):
         ("intermediate passage", True),
     ]
     assert all(doc.occurred_at == first.created_at for doc in versions)
+
+
+def test_rare_search_scopes_summaries_to_candidates_and_keeps_all_tags(archive):
+    db, ops, _ = archive
+    current = ops.one_shots.get(3)
+    ops.one_shots.add_journal(current, "Larch grove")
+    with trace(db) as statements:
+        results = ops.search_predictions("larch")
+    assert_one_read(statements)
+    assert [hit.prediction.prediction_id for hit in results.hits] == [3]
+    assert results.available_tags == ops.browse_predictions().available_tags
+    sql = [" ".join(statement.split()) for statement in statements]
+    assert any("prediction.id IN (3)" in q for q in sql)
+    assert any("link.prediction_id IN (3)" in q for q in sql)
+    assert any(
+        "JOIN numeric_quantile_revisions r" in q and "p.id IN (3)" in q for q in sql
+    )
+    assert any(
+        "JOIN one_shot_forecast_times t" in q and "p.id IN (3)" in q for q in sql
+    )
+    assert all("ORDER BY" not in q for q in sql if "bm25(prediction_search)" in q)
+    for text in ("zz", '"quoted"', "unlikely token", "!!!"):
+        with trace(db) as statements:
+            page = ops.journal.query(JournalRequest(text=text))
+        assert_one_read(statements)
+        assert not page.rows and not page.suggestion
+        assert not any(
+            "SELECT body FROM prediction_search" in " ".join(q.split())
+            for q in statements
+        )

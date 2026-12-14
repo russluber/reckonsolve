@@ -23,6 +23,10 @@ class SearchUnavailableError(ApplicationError):
     """A local search cannot complete safely until its stated cause is resolved."""
 
 
+class SearchPassageUnavailableError(ApplicationError):
+    """A selected version could not be verified against canonical history."""
+
+
 class SavedViewNotFoundError(ApplicationError):
     """The requested mutable Saved View no longer exists."""
 

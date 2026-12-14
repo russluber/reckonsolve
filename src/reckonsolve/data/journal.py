@@ -28,7 +28,7 @@ from .forecast_contracts import (
 )
 from .predictions import read_browser_snapshot
 from .search import read_search_candidates, read_spelling_suggestion
-from .search_index import project_prediction_documents
+from .search_index import read_passage_versions
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +45,10 @@ class JournalPredictionMissingError(LookupError):
     """The Prediction, rather than just an editable text source, is absent."""
 
 
+class JournalPassageMissingError(LookupError):
+    """The selected version cannot be verified against this Prediction."""
+
+
 class JournalRepository:
     def __init__(self, database: Database) -> None:
         self.database = database
@@ -58,48 +62,28 @@ class JournalRepository:
                 "SELECT 1 FROM predictions WHERE id = ?", (identifier,)
             ).fetchone():
                 raise JournalPredictionMissingError(identifier)
-            documents = project_prediction_documents(connection, identifier)
-            for current in documents:
-                if current == document:
-                    return current, False
-            if (
-                document.source_kind is SearchSourceKind.JOURNAL
-                and not document.is_superseded
-            ):
-                for current in documents:
-                    if (
-                        current.source_kind is document.source_kind
-                        and current.source_record_id == document.source_record_id
-                        and not current.is_superseded
-                    ):
-                        return current, current.text != document.text
-            # Historical navigation is explicit; a formerly current source must
-            # never silently become a historical match under current-only search.
-            for current in documents:
-                if document.is_superseded and (
-                    current.source_kind,
-                    current.source_record_id,
-                    current.source_version_id,
-                    current.text,
-                ) == (
-                    document.source_kind,
-                    document.source_record_id,
-                    document.source_version_id,
-                    document.text,
-                ):
-                    return current, False
-            if not document.is_superseded:
-                for current in documents:
-                    if (
-                        current.source_kind is document.source_kind
-                        and current.source_record_id == document.source_record_id
-                        and not current.is_superseded
-                    ):
-                        return current, True
-                return None, True  # e.g. an ordinary removed tag; keep current Detail.
-            raise ValueError(
-                "The historical source could not be verified in canonical history."
+            if document.prediction_id != identifier:
+                raise JournalPassageMissingError(identifier)
+            versions = read_passage_versions(
+                connection, identifier, document.source_kind
             )
+            if document in versions:
+                return document, False
+            if document.is_superseded:
+                # Exact identity includes the original's null version ID, anchor,
+                # timestamp and wording. Never substitute another matching version.
+                raise JournalPassageMissingError(identifier)
+            for current in versions:
+                if (
+                    current.source_record_id == document.source_record_id
+                    and not current.is_superseded
+                ):
+                    changed = (
+                        document.source_kind is not SearchSourceKind.JOURNAL
+                        or current.text != document.text
+                    )
+                    return current, changed
+            return None, True  # e.g. an ordinary removed tag; keep current Detail.
 
     def read(self, parsed: ParsedSearchText, *, include_history: bool) -> JournalSource:
         records = {}

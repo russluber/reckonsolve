@@ -13,16 +13,24 @@ def read_archive(
     *,
     one_shots: dict[int, OneShotRecord],
     tags_by_prediction: dict[int, list[str]],
+    prediction_ids: tuple[int, ...] | None = None,
 ) -> tuple[PredictionBrowserItem, ...]:
     if not one_shots:
         return ()
     result = []
-    for row in connection.execute("""SELECT p.*, i.invalidated_at, s.id AS skipped
+    scope = ""
+    if prediction_ids is not None:
+        scope = f"WHERE p.id IN ({','.join('?' for _ in prediction_ids)})"
+    for row in connection.execute(
+        f"""SELECT p.*, i.invalidated_at, s.id AS skipped
         FROM predictions p
         JOIN one_shot_forecast_times t ON t.prediction_id = p.id
         LEFT JOIN prediction_invalidations i ON i.prediction_id = p.id
         LEFT JOIN postmortem_completions s ON s.prediction_id = p.id
-        ORDER BY p.id"""):
+        {scope}
+        ORDER BY p.id""",
+        prediction_ids or (),
+    ):
         identifier = row["id"]
         record = one_shots[identifier]
         contract = record.contract

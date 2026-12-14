@@ -8,6 +8,7 @@ from reckonsolve.analytics.trajectory import trajectory_scorecard
 from reckonsolve.clock import Clock, as_utc
 from reckonsolve.data.database import Database
 from reckonsolve.data.journal import (
+    JournalPassageMissingError,
     JournalPredictionMissingError,
     JournalRepository,
     JournalSource,
@@ -40,7 +41,12 @@ from reckonsolve.domain.search import (
     rank_search_candidates,
 )
 
-from .errors import DatabaseBusyError, PredictionNotFoundError, SearchUnavailableError
+from .errors import (
+    DatabaseBusyError,
+    PredictionNotFoundError,
+    SearchPassageUnavailableError,
+    SearchUnavailableError,
+)
 from .read_errors import expected_database_read
 
 
@@ -59,6 +65,10 @@ class JournalOperations:
             return self.repository.resolve_passage(identifier, document)
         except JournalPredictionMissingError as error:
             raise PredictionNotFoundError(identifier) from error
+        except JournalPassageMissingError as error:
+            raise SearchPassageUnavailableError(
+                "The selected passage could not be verified."
+            ) from error
 
     @expected_database_read
     def query_independently(self, request: JournalRequest) -> JournalPage:

@@ -1,5 +1,6 @@
 """Combined native workspace journeys, always with injected temporary journals."""
 
+from dataclasses import replace
 from datetime import UTC
 
 import pytest
@@ -748,3 +749,213 @@ def test_quiet_refresh_keeps_focus_on_an_existing_match_disclosure(workspace, qt
     qtbot.waitUntil(lambda: not journal.loading)
     qtbot.wait(20)
     assert window.focusWidget() is button
+
+
+def test_historical_journal_opens_exact_version_after_text_is_restored(
+    workspace, qtbot, monkeypatch
+):
+    from contextlib import closing
+
+    from PySide6.QtWidgets import QWidget
+
+    from reckonsolve.domain.journal import JournalRequest
+
+    window, operations = workspace
+    prediction = create_binary(operations, "Archived field reading", 55)
+    identifier = prediction.prediction_id
+    entry = operations.add_journal_entry(
+        identifier,
+        "Birch sample",
+        expected_revision_id=prediction.current_revision_id,
+        expected_metadata_version=prediction.metadata_version,
+    )
+    current = operations.correct_journal_entry(
+        identifier, entry.entry_id, "Cedar sample", expected_correction_id=None
+    )
+    request = JournalRequest(text="Birch", include_history=True)
+    original = operations.journal.query(request).rows[0].matches[0].document
+    assert original.is_superseded and original.source_version_id is None
+    with closing(
+        Database.open(
+            operations.journal.database.path,
+            allow_create=False,
+            migrations=journal_migrations(),
+        )
+    ) as writer:
+        external = PredictionOperations(writer, local_timezone=UTC)
+        restored = external.correct_journal_entry(
+            identifier,
+            entry.entry_id,
+            entry.original_body,
+            expected_correction_id=current.current_correction_id,
+        )
+    (match,) = operations.journal.query(request).rows[0].matches
+    assert not match.document.is_superseded
+    assert match.document.source_version_id == restored.current_correction_id
+    window._open_prediction(identifier, original)
+    assert window.workspace.current.route is Route.DETAIL
+    screen = window._prediction_detail_screen
+    history = screen.findChild(QWidget, f"journalEntryEditHistory{entry.entry_id}")
+    target = history.findChild(QWidget, f"journalEntryOriginalBody{entry.entry_id}")
+    assert history.disclosure_button.isChecked() and target.property(
+        "searchMatchEmphasis"
+    )
+    window.return_to_source()
+    journal = window._journal_screen
+    qtbot.waitUntil(lambda: not journal.loading)
+    generation = journal.retrieval.generation
+    notices = []
+    monkeypatch.setattr(window, "_show_routine_notification", notices.append)
+    window._open_prediction(
+        identifier, replace(original, source_version_id=restored.current_correction_id)
+    )
+    assert window.workspace.current.route is Route.JOURNAL
+    assert journal.retrieval.generation > generation
+    qtbot.waitUntil(lambda: not journal.loading)
+    assert "could not be verified" in notices[0]
+
+
+def test_load_more_masks_rows_and_reuses_only_fresh_matches(workspace, qtbot):
+    from PySide6.QtWidgets import QPushButton
+
+    from reckonsolve.application.errors import DatabaseBusyError
+    from reckonsolve.domain.browser import ArchiveSort
+
+    window, operations = workspace
+    first = create_binary(operations, "Elm plot", 50, rationale="Field reading")
+    second = create_binary(operations, "Pine plot", 75, rationale="Field reading")
+    for prediction in (first, second):
+        operations.add_journal_entry(
+            prediction.prediction_id,
+            "Field notes",
+            expected_revision_id=prediction.current_revision_id,
+            expected_metadata_version=prediction.metadata_version,
+        )
+    create_binary(operations, "Field station", 55)
+    journal = window._journal_screen
+    journal._change(text="Field", manual_sort=ArchiveSort.CREATED_OLDEST, limit=2)
+    qtbot.waitUntil(lambda: not journal.loading)
+    stable, changed = journal.cards
+    disclosure = next(
+        button
+        for button in stable.findChildren(QPushButton)
+        if "more matches" in button.text()
+    )
+    disclosure.click()
+    qtbot.wait(20)
+    journal.scroll.ensureWidgetVisible(disclosure)
+    disclosure.setFocus()
+    qtbot.wait(20)
+    position = journal.scroll.verticalScrollBar().value()
+    operations.revise_forecast(
+        second.prediction_id,
+        80,
+        expected_revision_id=second.current_revision_id,
+        expected_metadata_version=second.metadata_version,
+    )
+    journal.load_more()
+    assert journal.loading and not journal.cards and journal.page is None
+    assert not stable.isVisible() and not journal.count.isVisible()
+    journal._open(first.prediction_id, None)
+    assert window.workspace.current.route is Route.JOURNAL
+    qtbot.waitUntil(lambda: not journal.loading)
+    qtbot.waitUntil(lambda: window.focusWidget() is disclosure)
+    assert journal.cards[0] is stable and disclosure.isChecked()
+    assert journal.scroll.verticalScrollBar().value() == position
+    assert journal.cards[1] is not changed
+    assert journal.cards[1].source_row.probability_percent == 80
+    assert journal.page.total == len(journal.cards) == 3
+
+    def unavailable(_request):
+        raise DatabaseBusyError("Injected temporary failure")
+
+    journal.retrieval.query = unavailable
+    journal.load_more()
+    qtbot.waitUntil(lambda: not journal.loading)
+    assert not journal.cards and journal.page is None and journal.retry.isVisible()
+    assert journal.results.count() == 0 and not journal.count.isVisible()
+
+
+def test_returned_resolution_text_reveals_the_selected_correction(workspace, qtbot):
+    from PySide6.QtWidgets import QWidget
+
+    from reckonsolve.domain.predictions import BinaryOutcome
+
+    window, operations = workspace
+    prediction = create_binary(operations, "Local turnout", 55)
+    identifier = prediction.prediction_id
+    operations.resolve_prediction(
+        identifier,
+        BinaryOutcome.YES,
+        resolution_notes="First count",
+        use_recorded_time=True,
+        expected_revision_id=prediction.current_revision_id,
+        expected_metadata_version=prediction.metadata_version,
+    )
+
+    def amend(notes, expected):
+        return operations.correct_binary_resolution(
+            identifier,
+            BinaryOutcome.YES,
+            resolution_notes=notes,
+            postmortem=None,
+            expected_correction_id=expected,
+        ).current_correction_id
+
+    selected = amend("Preliminary bulletin", None)
+    latest = amend("Certified count", selected)
+    (hit,) = operations.search_predictions("preliminary", include_superseded=True).hits
+    document = hit.best_match.document
+    assert document.is_superseded and document.source_version_id == selected
+    amend("Preliminary bulletin", latest)
+    window._open_prediction(identifier, document)
+    screen = window._prediction_detail_screen
+    assert screen.resolution_history.disclosure_button.isChecked()
+    target = screen.resolution_history.findChild(
+        QWidget, f"resolutionCorrection{selected}"
+    )
+    qtbot.waitUntil(lambda: bool(target.property("searchMatchEmphasis")))
+
+
+def test_sort_supersedes_load_more_without_restoring_old_rows_or_stealing_focus(
+    workspace, qtbot
+):
+    from threading import Event
+
+    from reckonsolve.domain.browser import ArchiveSort
+
+    window, operations = workspace
+    for question in ("Alder", "Pine", "Willow"):
+        create_binary(operations, question, 55)
+    journal = window._journal_screen
+    journal._change(manual_sort=ArchiveSort.QUESTION_A_TO_Z, limit=1)
+    qtbot.waitUntil(lambda: not journal.loading)
+    (old,) = journal.cards
+    started, release = Event(), Event()
+    query = journal.retrieval.query
+
+    def held(request):
+        if request.limit == 61:
+            started.set()
+            assert release.wait(5)
+        return query(request)
+
+    journal.retrieval.query = held
+    journal.more.setFocus()
+    try:
+        journal.load_more()
+        qtbot.waitUntil(started.is_set)
+        assert old.isHidden()
+        journal._change(manual_sort=ArchiveSort.QUESTION_Z_TO_A)
+        assert not journal.cards and journal.results.count() == 0
+        journal.focus_search()
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not journal.loading)
+    qtbot.wait(20)
+    assert [c.source_row.prediction.question for c in journal.cards] == [
+        "Willow",
+        "Pine",
+        "Alder",
+    ]
+    assert journal.cards[-1] is not old and window.focusWidget() is journal.search_input

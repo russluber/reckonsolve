@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
+from types import MappingProxyType
 
 from .forecast_contracts import ForecastContract
 from .predictions import (
@@ -261,13 +262,16 @@ def parse_search_text(text: str) -> ParsedSearchText:
     )
 
 
+_ASCII_WORD = re.compile(r"[a-z0-9]+")
+
+
 def search_tokens(text: str) -> tuple[str, ...]:
     """Approximate unicode61 words for safe FTS queries and suggestions."""
 
     if text.isascii():
         # The ASCII subset has only Latin letters and digits in the accepted
         # Unicode categories. Keep the complete Unicode path for every other text.
-        return tuple(re.findall(r"[a-z0-9]+", text.casefold()))
+        return tuple(_ASCII_WORD.findall(text.casefold()))
     normalized = unicodedata.normalize("NFKD", text).casefold()
     tokens: list[str] = []
     current: list[str] = []
@@ -406,9 +410,8 @@ def rank_search_candidates(
         coverage = frozenset().union(
             *(fragment.matched_clause_indexes for fragment in fragments)
         )
-        literal_only_match = any(fragment.literal_match for fragment in fragments)
         eligible = (
-            literal_only_match
+            any(fragment.literal_match for fragment in fragments)
             if not parsed_text.clauses
             else (
                 bool(coverage)
@@ -419,8 +422,7 @@ def rank_search_candidates(
         if not eligible:
             continue
 
-        ordered_fragments = sorted(fragments, key=_fragment_rank_key)
-        best = ordered_fragments[0]
+        best = min(fragments, key=_fragment_rank_key)
         prediction = predictions[prediction_id]
         hit = PredictionSearchHit(
             prediction=prediction,
@@ -430,7 +432,7 @@ def rank_search_candidates(
                 literal_match=best.literal_match,
                 exact_text_match=best.exact_text_match,
             ),
-            additional_match_count=len(ordered_fragments) - 1,
+            additional_match_count=len(fragments) - 1,
         )
         current_question_fragments = tuple(
             fragment
@@ -476,8 +478,8 @@ def _fragment_rank_key(candidate: SearchFragmentCandidate) -> tuple[object, ...]
     )
 
 
-def _source_priority(document: SearchDocument) -> int:
-    priorities = {
+_SOURCE_PRIORITIES = MappingProxyType(
+    {
         SearchSourceKind.QUESTION: 0,
         SearchSourceKind.TAG: 1,
         SearchSourceKind.BACKGROUND: 2,
@@ -491,7 +493,13 @@ def _source_priority(document: SearchDocument) -> int:
         SearchSourceKind.OUTCOME_CORRECTION_REASON: 4,
         SearchSourceKind.ONE_SHOT_CORRECTION_NOTE: 4,
     }
-    return priorities[document.source_kind] + (10 if document.is_superseded else 0)
+)
+
+
+def _source_priority(document: SearchDocument) -> int:
+    return _SOURCE_PRIORITIES[document.source_kind] + (
+        10 if document.is_superseded else 0
+    )
 
 
 def _is_token_character(character: str) -> bool:
@@ -503,17 +511,15 @@ def _matching_source_spans(
     text: str,
     parsed_text: ParsedSearchText,
 ) -> tuple[tuple[int, int], ...]:
-    token_spans: list[tuple[str, int, int]] = []
-    token_start: int | None = None
-    for index, character in enumerate((*text, " ")):
-        if index < len(text) and _is_token_character(character):
-            if token_start is None:
-                token_start = index
-        elif token_start is not None:
-            normalized_tokens = search_tokens(text[token_start:index])
-            if normalized_tokens:
-                token_spans.append((normalized_tokens[0], token_start, index))
-            token_start = None
+    if parsed_text.is_blank:
+        return ()
+    # ASCII folding preserves source offsets. Reuse the tokenizer directly
+    # and avoid constructing a second character-by-character index for literals.
+    folded = text.casefold() if text.isascii() else None
+    if folded is not None:
+        token_spans = [(m[0], m.start(), m.end()) for m in _ASCII_WORD.finditer(folded)]
+    else:
+        token_spans = _unicode_token_spans(text)
 
     spans: list[tuple[int, int]] = []
     for clause in parsed_text.clauses:
@@ -526,7 +532,10 @@ def _matching_source_spans(
 
     literal = parsed_text.literal_text
     if literal and " " not in literal:
-        normalized_text, source_indexes = _normalized_text_with_source_indexes(text)
+        if folded is not None:
+            normalized_text, source_indexes = folded, range(len(text))
+        else:
+            normalized_text, source_indexes = _normalized_text_with_source_indexes(text)
         search_at = 0
         while True:
             match_at = normalized_text.find(literal, search_at)
@@ -548,6 +557,21 @@ def _matching_source_spans(
         else:
             merged.append((start, end))
     return tuple(merged)
+
+
+def _unicode_token_spans(text: str) -> list[tuple[str, int, int]]:
+    token_spans: list[tuple[str, int, int]] = []
+    token_start: int | None = None
+    for index, character in enumerate((*text, " ")):
+        if index < len(text) and _is_token_character(character):
+            if token_start is None:
+                token_start = index
+        elif token_start is not None:
+            normalized_tokens = search_tokens(text[token_start:index])
+            if normalized_tokens:
+                token_spans.append((normalized_tokens[0], token_start, index))
+            token_start = None
+    return token_spans
 
 
 def _normalized_text_with_source_indexes(text: str) -> tuple[str, tuple[int, ...]]:

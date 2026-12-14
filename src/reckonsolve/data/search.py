@@ -6,6 +6,7 @@ import sqlite3
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
+from itertools import groupby
 
 from reckonsolve.clock import parse_utc
 from reckonsolve.domain.browser import PredictionBrowserSnapshot
@@ -25,6 +26,7 @@ from reckonsolve.domain.search import (
     search_tokens,
 )
 
+from .batches import id_batches
 from .database import Database
 from .forecast_contracts import (
     binary_corrections_relation,
@@ -185,9 +187,18 @@ def _select_predictions(
     prediction_ids: list[int],
     one_shots: dict,
 ) -> dict[int, SearchPrediction]:
-    if not prediction_ids:
-        return {}
-    wanted_ids = set(prediction_ids)
+    predictions = {}
+    for batch in id_batches(connection, tuple(prediction_ids)):
+        predictions.update(_select_prediction_batch(connection, batch, one_shots))
+    if len(predictions) != len(prediction_ids):
+        raise SearchIndexRepairRequiredError("Search refers to a missing Prediction.")
+    return predictions
+
+
+def _select_prediction_batch(
+    connection: sqlite3.Connection, batch: tuple[int, ...], one_shots: dict
+) -> dict[int, SearchPrediction]:
+    placeholders = ",".join("?" for _ in batch)
     rows = connection.execute(
         f"""
         SELECT
@@ -250,29 +261,30 @@ def _select_predictions(
                 LIMIT 1
             )
         WHERE prediction.prediction_type = 'binary'
-        """
-    ).fetchall()
+          AND prediction.id IN ({placeholders})
+        """,
+        batch,
+    )
     tag_rows = connection.execute(
-        """
+        f"""
         SELECT link.prediction_id, tag.display_name
         FROM tags AS tag
         JOIN prediction_tags AS link ON link.tag_id = tag.id
+        WHERE link.prediction_id IN ({placeholders})
         ORDER BY tag.normalized_name, tag.id, link.prediction_id
-        """
-    ).fetchall()
+        """,
+        batch,
+    )
     tags_by_prediction: dict[int, list[str]] = {}
     for tag_row in tag_rows:
         prediction_id = int(tag_row["prediction_id"])
-        if prediction_id in wanted_ids:
-            tags_by_prediction.setdefault(prediction_id, []).append(
-                str(tag_row["display_name"])
-            )
+        tags_by_prediction.setdefault(prediction_id, []).append(
+            str(tag_row["display_name"])
+        )
 
     predictions: dict[int, SearchPrediction] = {}
     for row in rows:
         prediction_id = int(row["prediction_id"])
-        if prediction_id not in wanted_ids:
-            continue
         prediction_type = PredictionType(str(row["prediction_type"]))
         predictions[prediction_id] = SearchPrediction(
             forecast_contract=map_stored_contract(row),
@@ -316,38 +328,40 @@ def _select_predictions(
             ),
         )
     for item in (
-        *read_quantile_archive(connection, tags_by_prediction),
+        *read_quantile_archive(connection, tags_by_prediction, prediction_ids=batch),
         *read_one_shot_archive(
-            connection, one_shots=one_shots, tags_by_prediction=tags_by_prediction
+            connection,
+            one_shots=one_shots,
+            tags_by_prediction=tags_by_prediction,
+            prediction_ids=batch,
         ),
     ):
-        if item.prediction_id in wanted_ids:
-            binary_outcome = None
-            if (
-                item.forecast_contract.is_one_shot
-                and item.prediction_type is PredictionType.BINARY
-            ):
-                binary_outcome = one_shots[item.prediction_id].effective.answer
-            predictions[item.prediction_id] = SearchPrediction(
-                prediction_id=item.prediction_id,
-                question=item.question,
-                probability_percent=item.probability_percent,
-                prediction_type=item.prediction_type,
-                status=item.status,
-                created_at=item.created_at,
-                forecast_deadline=None,
-                tags=item.tags,
-                latest_revision_at=item.latest_revision_at,
-                expected_resolution=item.expected_resolution,
-                latest_review_at=item.latest_review_at,
-                terminal_decision_at=item.terminal_decision_at,
-                numeric_unit=item.numeric_unit,
-                forecast_contract=item.forecast_contract,
-                numeric_quantiles=item.numeric_quantiles,
-                numeric_actual_value=item.numeric_actual_value,
-                needs_postmortem=item.needs_postmortem,
-                binary_outcome=binary_outcome,
-            )
+        binary_outcome = None
+        if (
+            item.forecast_contract.is_one_shot
+            and item.prediction_type is PredictionType.BINARY
+        ):
+            binary_outcome = one_shots[item.prediction_id].effective.answer
+        predictions[item.prediction_id] = SearchPrediction(
+            prediction_id=item.prediction_id,
+            question=item.question,
+            probability_percent=item.probability_percent,
+            prediction_type=item.prediction_type,
+            status=item.status,
+            created_at=item.created_at,
+            forecast_deadline=None,
+            tags=item.tags,
+            latest_revision_at=item.latest_revision_at,
+            expected_resolution=item.expected_resolution,
+            latest_review_at=item.latest_review_at,
+            terminal_decision_at=item.terminal_decision_at,
+            numeric_unit=item.numeric_unit,
+            forecast_contract=item.forecast_contract,
+            numeric_quantiles=item.numeric_quantiles,
+            numeric_actual_value=item.numeric_actual_value,
+            needs_postmortem=item.needs_postmortem,
+            binary_outcome=binary_outcome,
+        )
     return predictions
 
 
@@ -453,10 +467,9 @@ def read_search_candidates(
             FROM prediction_search
             WHERE prediction_search MATCH ?
                 AND (? = 1 OR is_superseded = 0)
-            ORDER BY relevance, rowid
             """,
             (_fts_query(clause), int(include_superseded)),
-        ).fetchall():
+        ):
             _merge_candidate(candidates, row, clause_index=clause_index)
 
     if parsed_text.clauses:
@@ -468,9 +481,8 @@ def read_search_candidates(
                 is_superseded, body, 0.0 AS relevance
             FROM prediction_search
             WHERE source_kind = 'question' AND is_superseded = 0
-            ORDER BY prediction_id, rowid
             """
-        ).fetchall()
+        )
         all_clause_indexes = range(len(parsed_text.clauses))
         for row in question_rows:
             if parsed_text.literal_text in normalize_search_literal(str(row["body"])):
@@ -491,10 +503,9 @@ def read_search_candidates(
                 is_superseded, body, 0.0 AS relevance
             FROM prediction_search
             WHERE (? = 1 OR is_superseded = 0)
-            ORDER BY prediction_id, rowid
             """,
             (int(include_superseded),),
-        ).fetchall()
+        )
         for row in rows:
             if parsed_text.literal_text in normalize_search_literal(str(row["body"])):
                 _merge_candidate(candidates, row, clause_index=None)
@@ -516,7 +527,7 @@ def read_search_candidates(
                 )
                 ORDER BY normalized_name, id
                 """
-            ).fetchall()
+            )
         )
     else:
         # Journal already has current summaries. Only materialize search facts
@@ -580,19 +591,18 @@ def read_spelling_suggestion(
         WHERE (? = 1 OR is_superseded = 0)
         """,
         (int(include_superseded),),
-    ).fetchall()
-    vocabulary = Counter(
-        token
-        for row in rows
-        for token in search_tokens(str(row["body"]))
-        if token != query_word
     )
-    choices = [
-        token
-        for token in vocabulary
-        if abs(len(token) - len(query_word)) <= 1
-        and _edit_distance_at_most_one(query_word, token)
-    ]
-    if not choices:
-        return None
-    return min(choices, key=lambda token: (-vocabulary[token], token))
+    length = len(query_word)
+    vocabulary: Counter[str] = Counter()
+    # Adjacent identical fragments (e.g. retained rationales) count separately,
+    # but only need one tokenization. Keep no body cache or sorted copy.
+    for body, copies in groupby(row[0] for row in rows):
+        frequency = sum(1 for _ in copies)
+        for token in search_tokens(body):
+            if abs(len(token) - length) <= 1 and token != query_word:
+                vocabulary[token] += frequency
+    return min(
+        (word for word in vocabulary if _edit_distance_at_most_one(query_word, word)),
+        key=lambda word: (-vocabulary[word], word),
+        default=None,
+    )

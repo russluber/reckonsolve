@@ -86,6 +86,8 @@ class JournalScreen(QWidget):
         self.page: JournalPage | None = None
         self.available_tags = ()
         self.cards: list[JournalCard] = []
+        self._retained_cards: list[JournalCard] = []
+        self._retained_focus: QWidget | None = None
         self.loading = False
         self.loaded_once = False
         self.text_pending = False
@@ -279,6 +281,8 @@ class JournalScreen(QWidget):
         )[:5]
 
     def _restore_anchor(self) -> None:
+        if self.loading or self.page is None:
+            return
         positions = {card.prediction_id: card.y() for card in self.cards}
         offset = self.state.scroll_offset
         for identifier, within in self.state.anchor:
@@ -292,6 +296,7 @@ class JournalScreen(QWidget):
         if not self._focus_on_ready or self.loading:
             return
         self._focus_on_ready = False
+        retained, self._retained_focus = self._retained_focus, None
         current = QApplication.focusWidget()
         if not self.isVisible() or (
             current is not None and current is not self._focus_guard
@@ -306,8 +311,13 @@ class JournalScreen(QWidget):
             # Quiet refresh retained this control, including an excerpt's own
             # disclosure/selection. It needs no replacement focus target.
             return
-        visible = []
         viewport = self.scroll.viewport()
+        if retained is not None and retained.isVisible():
+            position = retained.mapTo(viewport, retained.rect().topLeft())
+            if viewport.rect().intersects(retained.rect().translated(position)):
+                retained.setFocus(Qt.FocusReason.OtherFocusReason)
+                return
+        visible = []
         for card in self.cards:
             question = card.findChild(QuestionLabel)
             position = question.mapTo(viewport, question.rect().topLeft())
@@ -335,12 +345,18 @@ class JournalScreen(QWidget):
 
     def _pending(self) -> None:
         current = QApplication.focusWidget()
-        for card in self.cards:
-            if current is not None and card.isAncestorOf(current):
-                self._focus_result_id = card.prediction_id
-                self._focus_on_ready = True
-                self._focus_guard = current
-                break
+        focused_card = next(
+            (
+                card
+                for card in self.cards
+                if current is not None and card.isAncestorOf(current)
+            ),
+            None,
+        )
+        if focused_card is not None:
+            self._focus_result_id = focused_card.prediction_id
+            self._focus_on_ready = True
+            self._focus_guard = current
         self.loading = True
         self._quiet_refresh = (
             self.page is not None
@@ -349,6 +365,27 @@ class JournalScreen(QWidget):
         )
         if self._quiet_refresh:
             return
+        request = self.state.request
+        extending = (
+            self.page is not None
+            and not self.text_pending
+            and request.limit > self.page.request.limit
+            and replace(request, limit=self.page.request.limit) == self.page.request
+        )
+        if extending:
+            # The previous page is not actionable until a fresh snapshot arrives.
+            # Leave the layout items in place so a stable prefix needs no reinsertion.
+            if current is self.more or focused_card is not None:
+                self._retained_focus = current if current is not self.more else None
+                self.scroll.setFocus(Qt.FocusReason.OtherFocusReason)
+                self._focus_guard = self.scroll
+                self._focus_on_ready = True
+            self._retained_cards, self.cards = self.cards, []
+            for card in self._retained_cards:
+                card.hide()
+        else:
+            self._clear_rows()
+        self.page = None
         self.count.hide()
         self.more.hide()
         for button in (self.retry, self.repair, self.suggestion):
@@ -360,9 +397,10 @@ class JournalScreen(QWidget):
             self.message, StatusTone.NEUTRAL, accessible_name="Journal retrieval state"
         )
         self.message.show()
-        self._clear_rows()
 
     def _clear_rows(self) -> None:
+        self._retained_focus = None
+        self._retained_cards.clear()
         self.cards.clear()
         while self.results.count():
             widget = self.results.takeAt(0).widget()
@@ -411,7 +449,8 @@ class JournalScreen(QWidget):
 
     def _update_rows(self, page: JournalPage) -> None:
         """Keep unchanged reading widgets; batch actual row/layout changes."""
-        previous = {card.prediction_id: card for card in self.cards}
+        old = self._retained_cards or self.cards
+        previous = {card.prediction_id: card for card in old}
         current = []
         context = date_context(self)
         self.content.setUpdatesEnabled(False)
@@ -428,25 +467,35 @@ class JournalScreen(QWidget):
                 ):
                     card = JournalCard(row, page.parsed, self._open, self.content)
                 current.append(card)
-            if current != self.cards:
+            append_only = current[: len(old)] == old
+            if not append_only:
                 while self.results.count():
                     self.results.takeAt(0)
-                for card in self.cards:
-                    if card not in current:
+                kept = set(current)
+                for card in old:
+                    if card not in kept:
+                        if self._retained_focus is not None and card.isAncestorOf(
+                            self._retained_focus
+                        ):
+                            self._retained_focus = None
                         card.setEnabled(False)
                         card.hide()
                         card.setParent(None)
                         card.deleteLater()
-                self.cards = current
-                for card in current:
-                    self.results.addWidget(card)
+            first_new = len(old) if append_only else 0
+            for card in current[first_new:]:
+                self.results.addWidget(card)
+                card.show()
+            if append_only:
+                for card in self._retained_cards:
                     card.show()
+            self.cards = current
+            self._retained_cards = []
         except Exception:
-            for card in current:
-                if card not in self.cards:
-                    card.hide()
-                    card.setParent(None)
-                    card.deleteLater()
+            for card in set(current).difference(old):
+                card.hide()
+                card.setParent(None)
+                card.deleteLater()
             raise
         finally:
             self.results.setEnabled(True)

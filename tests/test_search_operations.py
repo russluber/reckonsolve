@@ -9,6 +9,7 @@ from reckonsolve.application.predictions import PredictionOperations
 from reckonsolve.data.database import Database
 from reckonsolve.data.search_index import SearchIndexRepairRequiredError
 from reckonsolve.domain.browser import ArchiveDateMeaning, ArchiveTagMatchMode
+from reckonsolve.domain.journal import JournalRequest
 from reckonsolve.domain.predictions import (
     BinaryOutcome,
     PredictionStatus,
@@ -649,3 +650,84 @@ def test_blank_search_is_empty_and_invalid_mode_is_presentable(tmp_path) -> None
     with pytest.raises(SearchUnavailableError):
         operations.search_predictions("text")
     database.close()
+
+
+def test_grouped_ranking_is_independent_of_candidate_iteration_order(tmp_path):
+    database = Database.open(tmp_path / "ranking.sqlite3")
+    try:
+        operations = _operations(database)
+        for _ in range(3):
+            prediction = create_binary(
+                operations,
+                "Annual ridership",
+                55,
+                background="Beacon report",
+                rationale="Beacon report",
+            )
+            for _ in range(2):
+                operations.add_journal_entry(
+                    prediction.prediction_id,
+                    "Harbor count",
+                    expected_revision_id=prediction.current_revision_id,
+                    expected_metadata_version=prediction.metadata_version,
+                )
+        for mode in SearchMatchMode:
+            text = "beacon harbor"
+            expected = operations.search_predictions(text, match_mode=mode)
+            page = operations.journal.query(JournalRequest(text=text, match_mode=mode))
+            assert _matching_ids(expected) == [1, 2, 3]
+            for hit, row in zip(expected.hits, page.rows, strict=True):
+                assert hit.prediction.prediction_id == row.prediction.prediction_id
+                assert hit.best_match == row.matches[0]
+                assert hit.additional_match_count == len(row.matches) - 1 == 3
+                assert [m.document.source_kind for m in row.matches] == [
+                    SearchSourceKind.BACKGROUND,
+                    SearchSourceKind.FORECAST_RATIONALE,
+                    SearchSourceKind.JOURNAL,
+                    SearchSourceKind.JOURNAL,
+                ]
+                assert (
+                    row.matches[-2].document.source_record_id
+                    < row.matches[-1].document.source_record_id
+                )
+            connection = database._require_connection()
+            connection.execute("PRAGMA reverse_unordered_selects=ON")
+            assert operations.search_predictions(text, match_mode=mode) == expected
+            assert (
+                operations.journal.query(JournalRequest(text=text, match_mode=mode))
+                == page
+            )
+            connection.execute("PRAGMA reverse_unordered_selects=OFF")
+    finally:
+        database.close()
+
+
+def test_suggestions_count_repeated_unicode_tokens_only_in_the_requested_history(
+    tmp_path,
+):
+    database = Database.open(tmp_path / "suggestions.sqlite3")
+    try:
+        operations = _operations(database)
+        prediction = create_binary(operations, "Café cape cape", 60)
+        for _ in range(2):
+            entry = operations.add_journal_entry(
+                prediction.prediction_id,
+                "Café café",
+                expected_revision_id=prediction.current_revision_id,
+                expected_metadata_version=prediction.metadata_version,
+            )
+            operations.correct_journal_entry(
+                prediction.prediction_id,
+                entry.entry_id,
+                "Current note",
+                expected_correction_id=None,
+            )
+        for history, suggested in ((False, "cape"), (True, "cafe")):
+            result = operations.search_predictions("case", include_superseded=history)
+            assert not result.hits and result.suggestion == suggested
+            page = operations.journal.query(
+                JournalRequest(text="case", include_history=history)
+            )
+            assert not page.rows and page.suggestion == suggested
+    finally:
+        database.close()

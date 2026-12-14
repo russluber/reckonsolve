@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from supported_fixtures import create_binary, create_numeric, journal_migrations
 
+from reckonsolve.application.errors import SearchPassageUnavailableError
 from reckonsolve.application.predictions import PredictionOperations
 from reckonsolve.data.database import Database
 from reckonsolve.domain.browser import ArchiveMode, ArchiveQuery, ArchiveSort
@@ -275,3 +276,48 @@ def test_counts_are_prediction_counts_even_with_bounded_rows_and_multiple_matche
         JournalRequest(manual_sort=ArchiveSort.CREATED_OLDEST)
     )
     assert oldest.rows[0].prediction.prediction_id == 1
+
+
+@pytest.mark.parametrize("kind", tuple(PredictionType))
+def test_one_shot_repeated_journal_wording_keeps_exact_correction_target(storage, kind):
+    _, clock, operations = storage
+    detail = create(operations, kind, one_shot=True)
+    detail = operations.one_shots.add_journal(detail, "First estimate")
+    detail = operations.one_shots.add_journal(detail, "Other entry")
+    identifier = detail.prediction_id
+    entry, other = detail.journals
+    request = JournalRequest(text="Walnut", include_history=True)
+
+    def correct(current, text):
+        clock.instant += timedelta(minutes=1)
+        return operations.one_shots.correct_journal(
+            current,
+            entry.entry_id,
+            text,
+            expected_correction_id=current.journals[0].current_correction_id,
+        )
+
+    detail = correct(detail, "Walnut sample")
+    previous = operations.journal.query(request).rows[0].matches[0].document
+    detail = correct(detail, "Updated sample")
+    historical = operations.journal.query(request).rows[0].matches[0].document
+    assert historical == replace(previous, is_superseded=True)
+    assert historical.source_version_id is not None
+    latest, changed = operations.journal.resolve_passage(identifier, previous)
+    assert changed and latest.text == "Updated sample" and not latest.is_superseded
+    detail = correct(detail, "Walnut sample")
+    (match,) = operations.journal.query(request).rows[0].matches
+    assert match.document.source_version_id == detail.journals[0].current_correction_id
+    assert match.document.source_version_id != historical.source_version_id
+    assert operations.journal.resolve_passage(identifier, historical) == (
+        historical,
+        False,
+    )
+    for invalid in (
+        replace(historical, source_record_id=other.entry_id),
+        replace(historical, prediction_id=identifier + 1),
+        replace(historical, source_sequence=999),
+        replace(historical, text="Other entry"),
+    ):
+        with pytest.raises(SearchPassageUnavailableError):
+            operations.journal.resolve_passage(identifier, invalid)

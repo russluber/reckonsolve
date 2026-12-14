@@ -9,6 +9,7 @@ All notable changes to Reckonsolve are documented here.
 - Schema 22 keeps deleted Prediction and tag IDs from being reassigned. A pending save, deletion confirmation or Performance selection can no longer follow a replacement record. Existing IDs stay unchanged.
 - Adaptive deletion now rolls back if loading the remaining latest Prediction fails.
 - Check migration history on open connections and verify it in the completed SQLite backup before replacing an existing file.
+- Open the exact historical passage selected in search even if a later correction restores the same wording. If Reckonsolve cannot verify that version, it refreshes the results.
 
 The first journal open with this source preserves a verified recovery copy before upgrading a supported older journal. Update the desktop and CLI together. See [journal compatibility](docs/guides/user-guide.md#journal-compatibility).
 
@@ -19,6 +20,8 @@ The first journal open with this source preserves a verified recovery copy befor
 - Filter Tag Manager locally as you type and refresh stale selections before confirming a change.
 - Load Adaptive scoring histories for the visible Journal page while keeping the full match count and sort order.
 - Read Journal corrections together for each Prediction and refresh search results in batches after changes to shared tags.
+- Reuse unchanged Journal cards and expanded matches when you select **Load more**.
+- Reduce sorting during search, read CLI summaries only for matching candidates and stream text when suggesting a spelling correction.
 
 ### Documentation
 

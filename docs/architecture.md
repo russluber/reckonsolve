@@ -225,6 +225,13 @@ Detail and search projection use `data/batches.py` to load Journal corrections
 through the Prediction's entry IDs. Each chain stays in sequence order and
 retains its original entry's Timeline position and forecast anchor.
 
+The projection deduplicates repeated wording within each source. Opening a
+passage reads the selected source's canonical versions in the Detail snapshot,
+including versions omitted from the index. A historical target must match
+its owner, version, sequence, timestamp and text. The original Journal body
+has a null correction ID. An unverifiable historical selection triggers a
+Journal refresh.
+
 Desktop Detail navigation and CLI `show` load the Prediction and its sections
 in one read session. `application/detail.py` derives the chart and score from
 the Timeline revisions and the same terminal history before rendering. CLI
@@ -238,6 +245,12 @@ before applying the page limit. The same snapshot supplies the visible resolved
 Adaptive Predictions' scoring histories and any spelling suggestion. Journal
 uses the same scoring rules as Detail. The current Question uses the Prediction's
 creation time. Historical matches retain their source versions and change times.
+
+Search streams matching fragments from SQLite and merges clause coverage by
+row ID. The domain selects each Prediction's best match using the same rank
+key that orders the visible passages. The CLI loads summaries and tag links
+for candidate IDs in batches. Spelling suggestions count eligible words in
+the requested history scope, including repeated occurrences.
 
 `data/journal.py` selects the latest qualifying activity per Prediction in
 SQLite. The fixed-width UTC timestamps sort in chronological order through
@@ -264,8 +277,11 @@ Appearance changes cannot transition a task or commit its inputs.
 **Independent reads.** `ui/read_requests.py` coalesces Journal and Performance
 requests and publishes only current generations. The worker creates its own
 read-only connection, releases it after the snapshot and never upgrades or
-repairs. Journal keeps unchanged rows/focus during same-request refresh. Changed
-scope and known failures clear stale results. Performance keeps session scope
+repairs. Journal keeps unchanged rows and focus during a same-request refresh.
+When only the page limit increases, Journal hides the previous cards and count
+until the new result arrives. It reuses cards whose row, query and date context
+still match and appends only new cards when the prefix is unchanged. Changed
+scope and failures clear retained results. Performance keeps session scope
 and disclosure state in `ui/performance_state.py`, independent of the source
 route. The UI thread owns Qt widgets and applies checked results.
 

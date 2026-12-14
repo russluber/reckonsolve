@@ -14,7 +14,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from reckonsolve.application.errors import ApplicationError, PredictionNotFoundError
+from reckonsolve.application.errors import (
+    ApplicationError,
+    PredictionNotFoundError,
+    SearchPassageUnavailableError,
+)
 from reckonsolve.data.forecast_contracts import ForecastContractIntegrityError
 from reckonsolve.data.migrations import MigrationError
 from reckonsolve.domain.one_shot import OneShotDetail
@@ -369,6 +373,10 @@ class MainWindow(QMainWindow):
                         identifier, document
                     )
                 sections = self.operations.get_detail_sections(prediction)
+        except SearchPassageUnavailableError as error:
+            self._journal_screen.refresh()
+            self._show_routine_notification(f"{error} Refreshing Journal results.")
+            return
         except PredictionNotFoundError:
             self._journal_screen.refresh()
             self._show_routine_notification(

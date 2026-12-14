@@ -20,12 +20,19 @@ from .terminal_history import read_numeric_histories
 
 
 def read_archive(
-    connection: sqlite3.Connection, tags_by_prediction: dict[int, list[str]]
+    connection: sqlite3.Connection,
+    tags_by_prediction: dict[int, list[str]],
+    *,
+    prediction_ids: tuple[int, ...] | None = None,
 ) -> tuple[PredictionBrowserItem, ...]:
     """Read inside the caller's whole-archive-validated transaction."""
     if not quantile_tables_exist(connection):
         return ()
-    rows = connection.execute("""
+    scope = ""
+    if prediction_ids is not None:
+        scope = f"AND p.id IN ({','.join('?' for _ in prediction_ids)})"
+    rows = connection.execute(
+        f"""
         SELECT p.*, c.forecast_model, c.scoring_contract, c.forecast_deadline_at,
                a.resolved_at, a.actual_scaled, a.postmortem, s.id AS skipped,
                EXISTS (SELECT 1 FROM numeric_quantile_resolution_corrections
@@ -41,8 +48,11 @@ def read_archive(
         LEFT JOIN postmortem_completions s ON s.prediction_id = p.id
         WHERE c.forecast_model = 'numeric-quantiles-5-v2'
           AND r.sequence = (SELECT MAX(sequence) FROM numeric_quantile_revisions WHERE prediction_id = p.id)
+          {scope}
         ORDER BY p.created_at DESC, p.id DESC
-    """).fetchall()
+    """,
+        prediction_ids or (),
+    ).fetchall()
     # Uncorrected summaries need no scoring anchor or revision chain.
     # Retain full domain replay for the corrections that determine current facts.
     histories = read_numeric_histories(

@@ -43,6 +43,7 @@ from reckonsolve.domain.quantiles import (
     QuantileTimelineEvent,
     quantile_summary,
 )
+from reckonsolve.domain.search import SearchDocument, SearchSourceKind
 from reckonsolve.forecast_display import format_local_deadline
 from reckonsolve.ui.date_display import (
     format_date,
@@ -268,6 +269,33 @@ def _detail_text_section(
     layout.addWidget(heading)
     layout.addWidget(value)
     return section, value
+
+
+def _terminal_search_target(
+    group: QWidget, document: SearchDocument, *, numeric: bool
+) -> QWidget:
+    """Open the selected original or correction inside an Adaptive disclosure."""
+    group.disclosure_button.setChecked(True)
+    version = document.source_version_id
+    if document.source_kind is SearchSourceKind.INVALIDATION_REASON:
+        name = (
+            "invalidationOriginal"
+            if version is None
+            else f"invalidationReasonCorrection{version}"
+        )
+    else:
+        if document.source_kind is SearchSourceKind.OUTCOME_CORRECTION_REASON:
+            version = document.source_record_id
+        if version is None:
+            name = (
+                "numericResolutionOriginal" if numeric else "binaryResolutionOriginal"
+            )
+        else:
+            prefix = (
+                "numericResolutionCorrection" if numeric else "resolutionCorrection"
+            )
+            name = f"{prefix}{version}"
+    return group.findChild(QWidget, name) or group
 
 
 def _focus_search_widget(scroll_area: QScrollArea, target: QWidget) -> None:

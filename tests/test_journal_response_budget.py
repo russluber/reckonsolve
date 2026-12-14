@@ -12,11 +12,14 @@ from journal_corpus import populate_mixed_corpus
 
 from reckonsolve.data.database import Database
 from reckonsolve.domain.journal import JournalRequest
+from reckonsolve.ui.journal import screen as journal_screen
 from reckonsolve.ui.journal.screen import JournalScreen
 from reckonsolve.ui.visual_system import install_visual_system
 
 
-def test_mixed_2000_prediction_count_and_request_to_render(qtbot, tmp_path):
+def test_mixed_2000_prediction_count_and_request_to_render(
+    qtbot, tmp_path, monkeypatch
+):
     database = Database.open(tmp_path / "mixed.sqlite3")
     try:
         operations, _clock = populate_mixed_corpus(database)
@@ -66,6 +69,33 @@ def test_mixed_2000_prediction_count_and_request_to_render(qtbot, tmp_path):
             qtbot.wait(40)  # Include native layout/paint after the queued response.
             elapsed.append(round((perf_counter() - started) * 1000, 1))
         print("JOURNAL_LATENCY_MS", json.dumps(elapsed))
+        # The final query has 2,000 matches. Expanding a stable prefix should
+        # construct only the suffix and keep the existing layout items.
+        constructed = []
+        card_type = journal_screen.JournalCard
+
+        def count_card(*args, **kwargs):
+            card = card_type(*args, **kwargs)
+            constructed.append(card.prediction_id)
+            return card
+
+        monkeypatch.setattr(journal_screen, "JournalCard", count_card)
+        for limit in (120, 180):
+            prefix = screen.cards.copy()
+            layout_items = [screen.results.itemAt(i) for i in range(len(prefix))]
+            screen.load_more()
+            assert (
+                screen.loading
+                and not screen.cards
+                and all(card.isHidden() for card in prefix)
+            )
+            qtbot.waitUntil(lambda: not screen.loading, timeout=30000)
+            assert len(screen.cards) == limit and screen.page.total == 2000
+            assert screen.cards[: len(prefix)] == prefix
+            assert all(
+                screen.results.itemAt(i) is item for i, item in enumerate(layout_items)
+            )
+            assert len(constructed) == limit - 60
         screen.close_retrieval()
     finally:
         database.close()

@@ -245,12 +245,41 @@ def check_search_index(
         raise SearchIndexRepairRequiredError("The search index has unowned documents.")
 
 
+_VERSIONED_SOURCES = frozenset(
+    (
+        SearchSourceKind.QUESTION,
+        SearchSourceKind.RESOLUTION_CRITERIA,
+        SearchSourceKind.JOURNAL,
+        SearchSourceKind.RESOLUTION_NOTES,
+        SearchSourceKind.POSTMORTEM,
+        SearchSourceKind.INVALIDATION_REASON,
+    )
+)
+
+
 def project_prediction_documents(
     connection: sqlite3.Connection,
     prediction_id: int,
 ) -> tuple[SearchDocument, ...]:
-    """Derive the complete current and superseded corpus for one Prediction."""
+    """Deduplicate wording for retrieval, never for navigation to saved versions."""
+    return _read_documents(connection, prediction_id, passage_kind=None)
 
+
+def read_passage_versions(
+    connection: sqlite3.Connection,
+    prediction_id: int,
+    kind: SearchSourceKind,
+) -> tuple[SearchDocument, ...]:
+    """Read the canonical source in the same checked snapshot as Detail."""
+    return _read_documents(connection, prediction_id, passage_kind=kind)
+
+
+def _read_documents(
+    connection: sqlite3.Connection,
+    prediction_id: int,
+    *,
+    passage_kind: SearchSourceKind | None,
+) -> tuple[SearchDocument, ...]:
     prediction = connection.execute(
         """
         SELECT id, question, background, resolution_criteria, created_at, updated_at
@@ -265,6 +294,9 @@ def project_prediction_documents(
     created_at = parse_utc(str(prediction["created_at"]))
     updated_at = parse_utc(str(prediction["updated_at"]))
     documents: list[SearchDocument] = []
+    # Current values are emitted first. A Definition belongs to the Prediction,
+    # while each Journal entry has its own independent edit chain.
+    seen: set[tuple[SearchSourceKind, int, str]] = set()
 
     def add(
         source_kind: SearchSourceKind,
@@ -276,9 +308,19 @@ def project_prediction_documents(
         occurred_at=created_at,
         is_superseded: bool = False,
     ) -> None:
-        if text is None:
+        if passage_kind is not None and source_kind is not passage_kind:
             return
-        body = str(text)
+        body = "" if text is None else str(text)
+        if passage_kind is None and source_kind in _VERSIONED_SOURCES:
+            owner = (
+                source_record_id
+                if source_kind is SearchSourceKind.JOURNAL
+                else prediction_id
+            )
+            key = source_kind, owner, normalize_search_literal(body)
+            if is_superseded and key in seen:
+                return
+            seen.add(key)
         if not body:
             return
         documents.append(
@@ -308,68 +350,85 @@ def project_prediction_documents(
         occurred_at=updated_at,
     )
 
-    for row in connection.execute(
-        """
-        SELECT tag.id, tag.display_name
-        FROM tags AS tag
-        JOIN prediction_tags AS link ON link.tag_id = tag.id
-        WHERE link.prediction_id = ?
-        ORDER BY tag.normalized_name, tag.id
-        """,
-        (prediction_id,),
-    ).fetchall():
-        add(SearchSourceKind.TAG, int(row["id"]), row["display_name"])
+    if passage_kind in (None, SearchSourceKind.TAG):
+        for row in connection.execute(
+            """
+            SELECT tag.id, tag.display_name
+            FROM tags AS tag
+            JOIN prediction_tags AS link ON link.tag_id = tag.id
+            WHERE link.prediction_id = ?
+            ORDER BY tag.normalized_name, tag.id
+            """,
+            (prediction_id,),
+        ).fetchall():
+            add(SearchSourceKind.TAG, int(row["id"]), row["display_name"])
 
-    revision_tables = ("forecast_revisions",)
-    if quantile_tables_exist(connection):
-        revision_tables += ("numeric_quantile_revisions",)
-    for table in revision_tables:
+    if passage_kind in (None, SearchSourceKind.FORECAST_RATIONALE):
+        revision_tables = ("forecast_revisions",)
+        if quantile_tables_exist(connection):
+            revision_tables += ("numeric_quantile_revisions",)
+        for table in revision_tables:
+            for row in connection.execute(
+                f"""
+                SELECT id, sequence, created_at, rationale
+                FROM {table}
+                WHERE prediction_id = ? AND rationale IS NOT NULL
+                ORDER BY sequence
+                """,
+                (prediction_id,),
+            ).fetchall():
+                add(
+                    SearchSourceKind.FORECAST_RATIONALE,
+                    int(row["id"]),
+                    row["rationale"],
+                    source_sequence=int(row["sequence"]),
+                    occurred_at=parse_utc(str(row["created_at"])),
+                )
+
+    if passage_kind in (None, SearchSourceKind.FORECAST_REVIEW):
+        quantile_join, quantile_sequence = _quantile_anchor_sql(connection, "review")
         for row in connection.execute(
             f"""
-            SELECT id, sequence, created_at, rationale
-            FROM {table}
-            WHERE prediction_id = ? AND rationale IS NOT NULL
-            ORDER BY sequence
+            SELECT
+                review.id, review.created_at, review.note,
+                COALESCE(binary_revision.sequence{quantile_sequence}, NULL) AS sequence
+            FROM forecast_reviews AS review
+            LEFT JOIN forecast_revisions AS binary_revision
+                ON binary_revision.id = review.forecast_revision_id
+                AND binary_revision.prediction_id = review.prediction_id
+            {quantile_join}
+            WHERE review.prediction_id = ? AND review.note IS NOT NULL
+            ORDER BY review.id
             """,
             (prediction_id,),
         ).fetchall():
             add(
-                SearchSourceKind.FORECAST_RATIONALE,
+                SearchSourceKind.FORECAST_REVIEW,
                 int(row["id"]),
-                row["rationale"],
+                row["note"],
                 source_sequence=int(row["sequence"]),
                 occurred_at=parse_utc(str(row["created_at"])),
             )
 
-    quantile_join, quantile_sequence = _quantile_anchor_sql(connection, "review")
-    for row in connection.execute(
-        f"""
-        SELECT
-            review.id, review.created_at, review.note,
-            COALESCE(binary_revision.sequence{quantile_sequence}, NULL) AS sequence
-        FROM forecast_reviews AS review
-        LEFT JOIN forecast_revisions AS binary_revision
-            ON binary_revision.id = review.forecast_revision_id
-            AND binary_revision.prediction_id = review.prediction_id
-        {quantile_join}
-        WHERE review.prediction_id = ? AND review.note IS NOT NULL
-        ORDER BY review.id
-        """,
-        (prediction_id,),
-    ).fetchall():
-        add(
-            SearchSourceKind.FORECAST_REVIEW,
-            int(row["id"]),
-            row["note"],
-            source_sequence=int(row["sequence"]),
-            occurred_at=parse_utc(str(row["created_at"])),
-        )
-
-    _append_journal_documents(connection, prediction_id, add)
-    _append_definition_history_documents(connection, prediction_id, prediction, add)
-    _append_resolution_documents(connection, prediction_id, add)
-    _append_one_shot_correction_notes(connection, prediction_id, add)
-    _append_invalidation_documents(connection, prediction_id, add)
+    if passage_kind in (None, SearchSourceKind.JOURNAL):
+        _append_journal_documents(connection, prediction_id, add)
+    if passage_kind in (
+        None,
+        SearchSourceKind.QUESTION,
+        SearchSourceKind.RESOLUTION_CRITERIA,
+    ):
+        _append_definition_history_documents(connection, prediction_id, add)
+    if passage_kind in (
+        None,
+        SearchSourceKind.RESOLUTION_NOTES,
+        SearchSourceKind.POSTMORTEM,
+        SearchSourceKind.OUTCOME_CORRECTION_REASON,
+    ):
+        _append_resolution_documents(connection, prediction_id, add)
+    if passage_kind in (None, SearchSourceKind.ONE_SHOT_CORRECTION_NOTE):
+        _append_one_shot_correction_notes(connection, prediction_id, add)
+    if passage_kind in (None, SearchSourceKind.INVALIDATION_REASON):
+        _append_invalidation_documents(connection, prediction_id, add)
 
     return tuple(documents)
 
@@ -429,15 +488,16 @@ def _append_journal_documents(connection, prediction_id: int, add) -> None:
             source_sequence=int(row["sequence"]),
             occurred_at=created_at,
         )
-        _append_unique_superseded_versions(
-            add,
-            SearchSourceKind.JOURNAL,
-            entry_id,
-            versions[:-1],
-            current_text=current_text,
-            source_sequence=int(row["sequence"]),
-            occurred_at=created_at,
-        )
+        for version_id, text in versions[:-1]:
+            add(
+                SearchSourceKind.JOURNAL,
+                entry_id,
+                text,
+                source_version_id=version_id,
+                source_sequence=int(row["sequence"]),
+                occurred_at=created_at,
+                is_superseded=True,
+            )
 
 
 def _quantile_anchor_sql(connection, alias: str) -> tuple[str, str]:
@@ -452,7 +512,6 @@ def _quantile_anchor_sql(connection, alias: str) -> tuple[str, str]:
 def _append_definition_history_documents(
     connection,
     prediction_id: int,
-    prediction,
     add,
 ) -> None:
     rows = connection.execute(
@@ -466,26 +525,23 @@ def _append_definition_history_documents(
         """,
         (prediction_id,),
     ).fetchall()
-    current_question = str(prediction["question"])
-    current_criteria = (
-        None
-        if prediction["resolution_criteria"] is None
-        else str(prediction["resolution_criteria"])
-    )
-    _append_unique_snapshot_values(
-        add,
-        SearchSourceKind.QUESTION,
-        rows,
-        ("old_question", "new_question"),
-        current_question,
-    )
-    _append_unique_snapshot_values(
-        add,
-        SearchSourceKind.RESOLUTION_CRITERIA,
-        rows,
-        ("old_resolution_criteria", "new_resolution_criteria"),
-        current_criteria,
-    )
+    for kind, fields in (
+        (SearchSourceKind.QUESTION, ("old_question", "new_question")),
+        (
+            SearchSourceKind.RESOLUTION_CRITERIA,
+            ("old_resolution_criteria", "new_resolution_criteria"),
+        ),
+    ):
+        for row in rows:
+            for field in fields:
+                add(
+                    kind,
+                    int(row["id"]),
+                    row[field],
+                    source_sequence=int(row["id"]),
+                    occurred_at=parse_utc(str(row["changed_at"])),
+                    is_superseded=True,
+                )
 
 
 def _append_resolution_documents(connection, prediction_id: int, add) -> None:
@@ -657,18 +713,7 @@ def _append_invalidation_documents(connection, prediction_id: int, add) -> None:
         source_sequence=current_sequence,
         occurred_at=parse_utc(str(current_time)),
     )
-    seen = {
-        normalize_search_literal(str(current_value))
-        if current_value is not None
-        else ""
-    }
     for version_id, sequence, value, occurred_at in versions[:-1]:
-        if value is None:
-            continue
-        normalized = normalize_search_literal(str(value))
-        if normalized in seen:
-            continue
-        seen.add(normalized)
         add(
             SearchSourceKind.INVALIDATION_REASON,
             invalidation_id,
@@ -698,19 +743,8 @@ def _append_terminal_field_versions(
         source_sequence=current[1],
         occurred_at=parse_utc(str(current[4])),
     )
-    seen = {
-        normalize_search_literal(str(current_value))
-        if current_value is not None
-        else ""
-    }
     for version in versions[:-1]:
         value = version[value_index]
-        if value is None:
-            continue
-        normalized = normalize_search_literal(str(value))
-        if normalized in seen:
-            continue
-        seen.add(normalized)
         add(
             source_kind,
             source_record_id,
@@ -720,62 +754,6 @@ def _append_terminal_field_versions(
             occurred_at=parse_utc(str(version[4])),
             is_superseded=True,
         )
-
-
-def _append_unique_superseded_versions(
-    add,
-    source_kind: SearchSourceKind,
-    source_record_id: int,
-    versions: Iterable[tuple[int | None, str]],
-    *,
-    current_text: str,
-    source_sequence: int,
-    occurred_at,
-) -> None:
-    seen = {normalize_search_literal(current_text)}
-    for version_id, text in versions:
-        normalized = normalize_search_literal(text)
-        if normalized in seen:
-            continue
-        seen.add(normalized)
-        add(
-            source_kind,
-            source_record_id,
-            text,
-            source_version_id=version_id,
-            source_sequence=source_sequence,
-            occurred_at=occurred_at,
-            is_superseded=True,
-        )
-
-
-def _append_unique_snapshot_values(
-    add,
-    source_kind: SearchSourceKind,
-    rows,
-    field_names: tuple[str, str],
-    current_value: str | None,
-) -> None:
-    seen = {
-        normalize_search_literal(current_value) if current_value is not None else ""
-    }
-    for row in rows:
-        for field_name in field_names:
-            value = row[field_name]
-            if value is None:
-                continue
-            normalized = normalize_search_literal(str(value))
-            if normalized in seen:
-                continue
-            seen.add(normalized)
-            add(
-                source_kind,
-                int(row["id"]),
-                value,
-                source_sequence=int(row["id"]),
-                occurred_at=parse_utc(str(row["changed_at"])),
-                is_superseded=True,
-            )
 
 
 def _insert_documents(

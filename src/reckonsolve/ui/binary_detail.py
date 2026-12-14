@@ -97,6 +97,7 @@ from reckonsolve.ui.prediction_widgets import (
     _show_binary_resolution_correction_history,
     _show_invalidation_correction_history,
     _status_tone,
+    _terminal_search_target,
 )
 from reckonsolve.ui.probability_history_chart import ProbabilityHistoryChart
 from reckonsolve.ui.reflection_editor import ReflectionEditor
@@ -806,16 +807,18 @@ class PredictionDetailScreen(QWidget):
                 document.is_superseded
                 or document.source_kind is SearchSourceKind.OUTCOME_CORRECTION_REASON
             ):
-                self.resolution_history.disclosure_button.setChecked(True)
-                target = self.resolution_history
+                target = _terminal_search_target(
+                    self.resolution_history, document, numeric=False
+                )
             elif document.source_kind is SearchSourceKind.POSTMORTEM:
                 target = self.postmortem
             else:
                 target = self.resolution_notes
         else:
             if document.is_superseded:
-                self.invalidation_history.disclosure_button.setChecked(True)
-                target = self.invalidation_history
+                target = _terminal_search_target(
+                    self.invalidation_history, document, numeric=False
+                )
             else:
                 target = self.terminal_summary.note
         _focus_search_widget(self.scroll_area, target)

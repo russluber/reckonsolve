@@ -207,3 +207,20 @@ def test_source_labels_make_superseded_history_unmistakable() -> None:
     )
 
     assert search_source_label(document) == ("Journal entry match — superseded history")
+
+
+def test_snippet_offsets_survive_ascii_folding_and_unicode_expansion():
+    parsed = parse_search_text("road")
+    for text in (
+        "123_ROAD-map: railroad ROADWAY",
+        "123_R\u00d3AD-map: railroad ROADWAY",
+    ):
+        assert build_search_snippet(text, parsed).match_spans == (
+            (4, 8),
+            (18, 22),
+            (23, 30),
+        )
+    assert build_search_snippet(
+        "X Stra\u00dfe", parse_search_text("asse")
+    ).match_spans == ((5, 8),)
+    assert build_search_snippet("road", parse_search_text(" ")).match_spans == ()
